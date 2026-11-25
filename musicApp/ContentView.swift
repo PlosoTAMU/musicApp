@@ -166,6 +166,16 @@ struct ContentView: View {
                     panelOffset: $nowPlayingOffset
                 )
                 .ignoresSafeArea()
+                // Insert/remove the ENTIRE panel as one unit with no implicit
+                // transition. The only motion is panelOffset's slide (driven in
+                // NowPlayingView.onAppear). Without this, SwiftUI gives the
+                // freshly-mounted subtree its default .opacity insertion — but
+                // the siblings present from frame one (title, controls) ride the
+                // offset, while the Up Next strip, treated as a late insertion,
+                // fades in alone instead of sliding. Setting the transition at
+                // the ROOT (not on the strip) makes the whole subtree a single
+                // non-animated insertion, so every piece rides the slide together.
+                .transition(.identity)
             }
         }
         .sheet(isPresented: $showFolderPicker) {
