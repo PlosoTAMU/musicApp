@@ -40,6 +40,7 @@ export class StatsPage {
       now: () => d.now?.() ?? serverClock.nowMs,
       onHistory: () => void this.historyDialog(),
       onCheckArtists: ks => this.checkArtists(ks),
+      onMonthShown: (month, ks) => this.gate(month, ks),
     };
     this.view = new StatsView(root, src);
   }
@@ -167,7 +168,23 @@ export class StatsPage {
 
   // ── Check artists (spec §1.6) ───────────────────────────────────────────
 
-  checkArtists(keys: string[]) {
+  /** Before the month view, when a top song's title and artist are only a
+   *  guess: Check artists, at most once per month per day. Sample data (the
+   *  screenshot stage) never gates. */
+  private gate(month: string, keys: string[]) {
+    if (this.d.sampleDocs || !keys.some(k => !k.startsWith("u:"))) return;
+    if (document.querySelector(".st-check-card")) return;
+    const KEY = "pulsor.checkArtists.shown";
+    const today = new Date().toLocaleDateString("en-CA");
+    let shown: Record<string, string> = {};
+    try { shown = JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { /* reset */ }
+    if (shown[month] === today) return;
+    shown[month] = today;
+    localStorage.setItem(KEY, JSON.stringify(shown));
+    this.checkArtists(keys, true);
+  }
+
+  checkArtists(keys: string[], gate = false) {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
     const rows = keys.filter(k => !k.startsWith("u:")).map(k => {
@@ -180,10 +197,12 @@ export class StatsPage {
     ov.innerHTML = `<div class="modal-card st-check-card"><h4>Check artists</h4>
       <p class="modal-note">${keys.length ? "These songs are in your top list, but the title and artist are a guess." : "Every top song has a confident title and artist."}</p>
       <table class="st-table">${rows}</table>
-      <div class="modal-actions"><button class="pill modal-ok">Done</button></div></div>`;
+      <div class="modal-actions">${gate ? `<button class="ghost-btn modal-skip">Skip for now</button>` : ""}<button class="pill modal-ok">${gate ? "Continue" : "Done"}</button></div></div>`;
     document.body.appendChild(ov);
     const done = () => { ov.remove(); this.refresh(); };
     (ov.querySelector(".modal-ok") as HTMLButtonElement).onclick = done;
+    const skip = ov.querySelector<HTMLButtonElement>(".modal-skip");
+    if (skip) skip.onclick = done;
     ov.querySelectorAll<HTMLTableRowElement>("tr[data-k]").forEach(tr => {
       const k = tr.dataset.k!;
       const s = this.d.songStore.get(k);

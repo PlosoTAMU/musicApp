@@ -14,6 +14,8 @@ export interface StatsSource {
   now(): number;
   onHistory(): void;
   onCheckArtists(flagged: string[]): void;
+  /** After a month renders: the page may open Check artists as a gate. */
+  onMonthShown?(month: string, flagged: string[]): void;
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
@@ -51,6 +53,7 @@ export class StatsView {
     this.last = { stats, listens, period };
     this.root.innerHTML = this.html(stats, period);
     this.wire(stats);
+    if (stats.plays > 0) this.src.onMonthShown?.(`${this.y}-${String(this.m).padStart(2, "0")}`, this.flagged(stats));
   }
 
   private html(st: PeriodStats, period: Period): string {

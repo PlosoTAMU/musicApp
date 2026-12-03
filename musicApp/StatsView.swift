@@ -11,6 +11,9 @@ struct StatsTabView: View {
     @State private var songSheet: SongKey?
     @State private var showHistory = false
     @State private var showCheck = false
+    /// Set when Check artists opens as a gate (spec §1.6): runs on dismiss.
+    @State private var afterCheck: (() -> Void)?
+    @State private var gateLabel: String?
     @State private var showAllSongs = false
     @State private var path: [Detail] = []
 
@@ -65,6 +68,7 @@ struct StatsTabView: View {
             case "song": songSheet = store.stats?.topSongs.first.map { SongKey(k: $0.k) }
             case "history": showHistory = true
             case "check": showCheck = true
+            case "check-gate": gateLabel = "Continue to Rewind"; afterCheck = {}; showCheck = true
             case "sound": path = [.sound]
             case "effects": path = [.effects]
             case let a? where a.hasPrefix("rewind:"):
@@ -83,9 +87,43 @@ struct StatsTabView: View {
         }
         .sheet(item: $songSheet) { s in SongStatsSheet(store: store, k: s.k) }
         .sheet(isPresented: $showHistory) { HistorySettingsSheet(store: store) }
-        .sheet(isPresented: $showCheck) { CheckArtistsSheet(store: store) }
+        .sheet(isPresented: $showCheck, onDismiss: {
+            let next = afterCheck
+            afterCheck = nil; gateLabel = nil
+            next?()
+        }) {
+            CheckArtistsSheet(store: store, continueLabel: gateLabel)
+        }
+        // Before the month view (spec §1.6), once per month per day.
+        .onChange(of: store.loading) { busy in
+            guard !busy, store.stats != nil, !showCheck, rewind == nil else { return }
+            gate(StatsTabView.periodID(store.year, store.month), label: "Continue") {}
+        }
         .sheet(isPresented: $showAllSongs) { AllSongsSheet(store: store) { songSheet = SongKey(k: $0) } }
     }
+
+    static func periodID(_ y: Int, _ m: Int) -> String { String(format: "%04d-%02d", y, m) }
+
+    /// Check artists as a gate (spec §1.6): when a top song's title and artist
+    /// are only a guess, show the sheet first, at most once per period per
+    /// day; `then` runs when it closes, whether checked or skipped. Sample
+    /// data (CI screens) never gates.
+    private func gate(_ period: String, label: String, then: @escaping () -> Void) {
+        guard store.fixedNowMs == nil, !store.flagged().isEmpty else { then(); return }
+        let key = "pulsor.checkArtists.shown"
+        let today = StatsTabView.dayFormatter.string(from: Date())
+        var shown = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+        guard shown[period] != today else { then(); return }
+        shown[period] = today
+        UserDefaults.standard.set(shown, forKey: key)
+        gateLabel = label
+        afterCheck = then
+        showCheck = true
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); return f
+    }()
 
     private var header: some View {
         HStack(spacing: 10) {
@@ -123,12 +161,15 @@ struct StatsTabView: View {
             let ended = store.nowMs >= store.period.end + 86_400_000
             if let ys = store.yearStats, ys.eligibility.rewind, let y = store.rewindYear {
                 RewindBanner(title: "Your \(String(y)) Rewind", subtitle: "Your year in songs, artists and sound") {
-                    rewind = RewindPick(yearly: true, year: y, month: 12)
+                    gate(String(y), label: "Continue to Rewind") { rewind = RewindPick(yearly: true, year: y, month: 12) }
                 }
             }
             if st.eligibility.rewind && ended {
                 RewindBanner(title: "Your \(store.monthName) Rewind", subtitle: "Your month in songs, artists and sound") {
-                    rewind = RewindPick(yearly: false, year: store.year, month: store.month)
+                    let (y, m) = (store.year, store.month)
+                    gate(StatsTabView.periodID(y, m), label: "Continue to Rewind") {
+                        rewind = RewindPick(yearly: false, year: y, month: m)
+                    }
                 }
             } else if !st.eligibility.rewind {
                 NotEnoughCard(p: st.eligibility)
@@ -700,6 +741,9 @@ struct HistorySettingsSheet: View {
 
 struct CheckArtistsSheet: View {
     @ObservedObject var store: StatsStore
+    /// Gate mode (spec §1.6): a primary button with this label and "Skip for
+    /// now", both of which close the sheet and continue.
+    var continueLabel: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var keys: [String] = []
     @State private var editing: Download?
@@ -732,12 +776,31 @@ struct CheckArtistsSheet: View {
                     .listRowBackground(Theme.smoke)
                 }
                 .scrollContentBackground(.hidden)
+                .safeAreaInset(edge: .bottom) {
+                    if let label = continueLabel {
+                        VStack(spacing: 6) {
+                            Button { finish() } label: {
+                                Text(label).font(Theme.body(16, weight: .semibold))
+                                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                                    .background(Capsule().fill(Theme.ember))
+                                    .foregroundColor(Theme.bone)
+                            }
+                            Button("Skip for now") { finish() }
+                                .font(Theme.body(15, weight: .semibold))
+                                .foregroundColor(Theme.boneDim)
+                                .padding(.vertical, 8)
+                        }
+                        .padding(.horizontal, 20).padding(.bottom, 8)
+                    }
+                }
             }
-            .navigationTitle("Check artists")
+            .navigationTitle(keys.count > 1 ? "Check \(keys.count) artists" : "Check artists")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { Task { await store.load() }; dismiss() }.buttonStyle(ChipButtonStyle())
+                    if continueLabel == nil {
+                        Button("Done") { finish() }.buttonStyle(ChipButtonStyle())
+                    }
                 }
             }
             .onAppear { keys = store.flagged() }
@@ -749,6 +812,8 @@ struct CheckArtistsSheet: View {
             }
         }
     }
+
+    private func finish() { Task { await store.load() }; dismiss() }
 
     private func act(_ k: String, _ make: (SongMeta) -> (String, [String])) {
         guard let d = store.download(for: k), let m = d.songMeta else { return }

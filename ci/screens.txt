@@ -15,6 +15,7 @@ stats-effects
 stats-song
 stats-history
 stats-check
+stats-check-gate
 stats-early
 stats-empty
 rewind-intro

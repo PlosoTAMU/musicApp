@@ -2314,6 +2314,7 @@ if (process.env.PULSOR_SHOT) {
       if (kind === "song") (document.querySelector(".st-song") as HTMLElement)?.click();
       if (kind === "history") await page.historyDialog();
       if (kind === "check") page.checkArtists(Object.keys(sample.songs).slice(0, 4));
+      if (kind === "check-gate") page.checkArtists(Object.keys(sample.songs).slice(0, 4), true);
       if (scroll) $("stats-page").scrollTop = Number(scroll);
       await new Promise(r => setTimeout(r, 1200));
       return $("stats-page").innerText.slice(0, 1500);

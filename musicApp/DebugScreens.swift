@@ -96,6 +96,7 @@ struct DebugScreens: ViewModifier {
             case "stats-song": store.debugAction = "song"
             case "stats-history": store.debugAction = "history"
             case "stats-check": store.debugAction = "check"
+            case "stats-check-gate": store.debugAction = "check-gate"
             case let s where s.hasPrefix("rewind-year-"): store.debugAction = "rewind:\(s.dropFirst(12)):year"
             case let s where s.hasPrefix("rewind-"): store.debugAction = "rewind:\(s.dropFirst(7))"
             default: break
