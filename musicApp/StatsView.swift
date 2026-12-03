@@ -48,6 +48,8 @@ struct StatsTabView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            // Ink behind the status bar so scrolled cards don't show through it.
+            .overlay(alignment: .top) { Theme.ink.frame(height: 0).ignoresSafeArea(edges: .top) }
             .navigationDestination(for: Detail.self) { d in
                 if let st = store.stats {
                     switch d {
@@ -115,7 +117,7 @@ struct StatsTabView: View {
     @ViewBuilder
     private func content(_ st: PeriodStats) -> some View {
         if st.plays == 0 && st.skips == 0 {
-            Text("No listening in \(store.monthName) yet.")
+            Text(store.isCurrentMonth ? "No listening in \(store.monthName) yet." : "No listening in \(store.monthName).")
                 .font(Theme.body(15)).foregroundColor(Theme.boneDim).padding(.top, 40)
         } else {
             let ended = store.nowMs >= store.period.end + 86_400_000
@@ -613,7 +615,8 @@ struct HistorySettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var history = PlayHistory.shared.settings.history
     @State private var fxLog = PlayHistory.shared.settings.fxLog
-    @State private var zone = PlayHistory.shared.settings.recapTz ?? TimeZone.current.identifier
+    @State private var zone = TimeZone.current.identifier
+
     @State private var count: Int?
     @State private var since = ""
     @State private var confirmDelete = false
@@ -659,7 +662,7 @@ struct HistorySettingsSheet: View {
             } message: {
                 Text("This removes every play on every device, and your recaps. It cannot be undone.")
             }
-            .task { await prepare() }
+            .task { zone = store.zone; await prepare() }
         }
     }
 

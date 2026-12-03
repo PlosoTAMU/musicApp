@@ -7,11 +7,18 @@ set -uo pipefail
 APP="$1"; UDID="$2"; OUT="$3"
 BUNDLE=com.ploso.musicApp
 mkdir -p "$OUT"
+[ -d "$APP" ] || { echo "::error::no app at $APP (build failed?)"; exit 1; }
 # The unit-test step runs on clones and can leave this device shut down.
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b || { echo "::error::simulator did not boot"; exit 1; }
 xcrun simctl install "$UDID" "$APP"
+# Launch once so the data container exists where the app will look for it,
+# then seed that container (seeding before the first launch left the app on
+# an empty library on the iOS 26 simulator).
+xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null; sleep 6
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+echo "data container: $DATA"; ls "$DATA/Documents" 2>/dev/null | head
 python3 - <<'PY'
 import wave
 w = wave.open("/tmp/silence.wav", "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)

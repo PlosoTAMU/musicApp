@@ -66,7 +66,7 @@ export class StatsView {
       <button class="link st-history">Listening history…</button>
     </div>`;
     if (!st.plays && !st.skips) {
-      return head + `<div class="st-empty">No listening in ${name} yet.</div>`;
+      return head + `<div class="st-empty">No listening in ${name}${this.src.now() < period.end ? " yet" : ""}.</div>`;
     }
     const e = st.eligibility;
     const banner = e.rewind && ended
