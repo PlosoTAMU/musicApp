@@ -1,0 +1,57 @@
+name: iOS build, tests, screenshots
+on:
+  push:
+    branches: [stats-rewind]
+    paths-ignore: ["docs/**", "*.md"]
+  workflow_dispatch:
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"; xcodebuild -version
+      - name: Fetch Python.xcframework (BeeWare 3.11-b7, same as the project expects)
+        run: |
+          D="$GITHUB_WORKSPACE/../Downloads/Python-3.11-iOS-support.b7"
+          mkdir -p "$D" && cd "$D"
+          curl -sSL -o py.tgz https://github.com/beeware/Python-Apple-support/releases/download/3.11-b7/Python-3.11-iOS-support.b7.tar.gz
+          tar xzf py.tgz && rm py.tgz && ls
+      - name: Patch out ffmpeg for CI
+        run: python3 ci/patch_for_ci.py .
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'] in ('iPhone 16','iPhone 16 Pro','iPhone 17','iPhone 17 Pro')];c.sort(key=lambda t:t[0]);print(c[-1][1]['udid'])")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"; xcrun simctl boot "$UDID" || true
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project musicApp.xcodeproj -scheme musicApp \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*(Stats|Rewind|SongMeta|PlayLog)|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+          grep -q "TEST BUILD SUCCEEDED\|BUILD SUCCEEDED" build.log
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project musicApp.xcodeproj -scheme musicApp \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            -only-testing:musicAppTests -resultBundlePath tests.xcresult 2>&1 | tee test.log | grep -E "Test Case|error:|Executed|TEST (SUCCEEDED|FAILED)"
+      - name: Screenshots
+        if: always()
+        run: ci/screenshots.sh build/Build/Products/Debug-iphonesimulator/Pulsor.app "${{ steps.sim.outputs.udid }}" shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-ci
+          path: |
+            shots
+            build.log
+            test.log
+          retention-days: 7

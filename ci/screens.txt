@@ -1,0 +1,2 @@
+# One screen per line: <name> [extra launch args]. Rendered by ci/screenshots.sh.
+home
