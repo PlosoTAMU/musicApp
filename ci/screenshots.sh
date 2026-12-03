@@ -32,6 +32,7 @@ xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --
 xcrun simctl ui "$UDID" appearance dark
 # Warm launch: runs the song-title backfill against live LRCLIB.
 xcrun simctl launch "$UDID" "$BUNDLE"
+sleep 8; python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print('downloads.json records:',len(d))" "$DATA/Documents/downloads.json" || true
 BACKFILL_OUT="$OUT/backfill.json" python3 ci/wait_backfill.py "$DATA" 420 || echo "::warning::backfill incomplete"
 grep -v '^\s*#' ci/screens.txt | while read -r name args; do
   [ -z "$name" ] && continue

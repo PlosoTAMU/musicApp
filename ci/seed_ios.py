@@ -31,7 +31,9 @@ for c in fx:
     records.append({
         "id": str(uuid.uuid5(uuid.NAMESPACE_URL, c["id"])).upper(),
         "name": c["raw"],
-        "url": {"relative": "file://" + os.path.join(music, fn)},
+        # JSONEncoder writes a URL as a plain string; the {"relative": ...}
+        # keyed form failed to decode and the app loaded an empty library.
+        "url": "file://" + os.path.join(music, fn),
         "thumbnailPath": f"{c['id']}.jpg",
         "videoID": c["id"],
         "source": "youtube",
