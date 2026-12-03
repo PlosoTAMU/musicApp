@@ -191,10 +191,17 @@ export class StatsPage {
         // Online only (a write made offline would only wait), and the cut goes
         // to the server before anything is read or pruned: it makes every
         // device drop older plays, and a doc created after it is read below.
-        const cut = serverClock.nowMs;
+        // In a transaction so the cut only moves forward (an overlapping,
+        // older delete can't lower it).
+        let cut: number;
         try {
           await getDocFromServer(settingsRef);
-          await setDoc(settingsRef, { historyClearedAt: cut }, { merge: true });
+          const now = serverClock.nowMs;
+          cut = await runTransaction(this.d.db, async tx => {
+            const c = Math.max(Number((await tx.get(settingsRef)).data()?.historyClearedAt ?? 0), now);
+            tx.set(settingsRef, { historyClearedAt: c }, { merge: true });
+            return c;
+          });
         } catch { failed(); return; }
         if (h.account !== uid) { failed(); return; }   // bound to the home it started in
         h.clearLocal(cut);

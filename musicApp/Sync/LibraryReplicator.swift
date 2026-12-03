@@ -263,7 +263,13 @@ final class LibraryReplicator {
                 // apply the deletion locally unless we authored it (echo).
                 downQueue.removeAll { $0.yt == yt }
                 downQueuedYT.remove(yt)
-                let authoredHere = (docsByYt[yt] ?? []).contains { meta[$0]?.metaBy == SyncDevice.id }
+                // Who deleted it, not who last wrote metadata: a rename or
+                // song edit from here can land on another device's tombstone.
+                // (Tombstones from older builds have no deletedBy.)
+                let authoredHere = (docsByYt[yt] ?? []).contains {
+                    guard let m = meta[$0] else { return false }
+                    return (m.deletedBy ?? m.metaBy) == SyncDevice.id
+                }
                 if !authoredHere { applyDeletion(yt) }
                 continue
             }
@@ -470,12 +476,7 @@ final class LibraryReplicator {
             if m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropStartMs") }
             if m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropEndMs") }
         }
-        let content = Set(f.keys).subtracting(["metaAt", "metaBy"])
-        if content.isEmpty { return }
-        // Song only: leave metaBy to the last writer. If another device
-        // deletes the track meanwhile, its tombstone keeps that device as
-        // author, and this device still applies it (it skips only its own).
-        if content == ["song"] { f.removeValue(forKey: "metaBy") }
+        if Set(f.keys).subtracting(["metaAt", "metaBy"]).isEmpty { return }
         Task { try? await ref.setData(f, mergeFields: Array(f.keys)) }
     }
 
@@ -491,6 +492,7 @@ final class LibraryReplicator {
             for id in ids {
                 try? await col.document(id).setData([
                     "deleted": true,
+                    "deletedBy": SyncDevice.id,
                     "metaAt": FieldValue.serverTimestamp(),
                     "metaBy": SyncDevice.id,
                 ], merge: true)

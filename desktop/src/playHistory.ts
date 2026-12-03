@@ -190,7 +190,7 @@ export class PlayHistory {
       tx.set(ref, { e: { [id]: seg }, n: increment(1), b: increment(size) }, { merge: true });
       return true;
     });
-    if (!wrote) return;
+    if (!wrote || this.uid !== uid) return;   // counts belong to the home written to
     at.n++; at.b += size;
     if (at.n >= PLAYS_PER_DOC || at.b >= BYTES_PER_DOC) at = { part: at.part + 1, n: 0, b: 0 };
     // The phone writes to the same doc and these counts only see our own
@@ -213,7 +213,10 @@ export class PlayHistory {
   /** "Delete history": forget the local journal and every unsent play from
    *  before `cut` (plays made after it stay; no cut: everything). */
   clearLocal(cut = Infinity) {
-    this.logger.stop();
+    // A listen started before the cut ends here; one started after it keeps
+    // recording (its next checkpoint re-journals it).
+    const t = this.logger.openStart;
+    if (t !== null && t < cut) this.logger.stop();
     this.queue = this.queue.filter(s => s.t >= cut);
     const kept = new Set(this.queue.map(segId));
     this.homeOf = Object.fromEntries(Object.entries(this.homeOf).filter(([id]) => kept.has(id))); this.saveHomes();

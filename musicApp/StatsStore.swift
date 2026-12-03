@@ -239,11 +239,20 @@ final class StatsStore: ObservableObject {
             let settingsDoc = user.collection("meta").document("settings")
             // Reachability first (a write made offline would only wait).
             guard (try? await settingsDoc.getDocument(source: .server)) != nil else { return false }
-            let cut = ServerClock.shared.nowMs
             // The cut goes to the server before anything is read or pruned:
             // it makes every device drop older plays, and a doc created after
-            // this point is found by the read below.
-            do { try await settingsDoc.setData(["historyClearedAt": cut], merge: true) } catch { return false }
+            // this point is found by the read below. In a transaction so it
+            // only moves forward (an overlapping, older delete can't lower it).
+            let cut: Int
+            do {
+                let now = ServerClock.shared.nowMs
+                cut = try await Firestore.firestore().txn { tx -> Int in
+                    let cur = (try tx.getDocument(settingsDoc).data()?["historyClearedAt"] as? NSNumber)?.intValue ?? 0
+                    let c = max(cur, now)
+                    tx.setData(["historyClearedAt": c], forDocument: settingsDoc, merge: true)
+                    return c
+                }
+            } catch { return false }
             // Bound to the home it started in.
             guard PlayHistory.shared.account == uid else { return false }
             PlayHistory.shared.clearLocal(before: cut)

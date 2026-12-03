@@ -146,6 +146,8 @@ export class PlayLogger {
 
   /** The listen id the owner publishes in PlaybackState (spec §2.4). */
   get lid(): string | null { return this.s?.head.lid ?? null; }
+  /** Start (UTC ms) of the listen being recorded, if any. */
+  get openStart(): number | null { return this.s?.head.t ?? null; }
 
   /** The next track start ends the current listen with this reason. */
   willChange(reason: "done" | "next" | "prev") { this.pending = reason; }

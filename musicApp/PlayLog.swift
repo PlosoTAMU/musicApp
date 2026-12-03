@@ -227,6 +227,8 @@ final class PlayLogger {
 
     private let d: Deps
     private var s: PlaySession?
+    /// Start (UTC ms) of the listen being recorded, if any.
+    var openStart: Int? { s?.head.t }
     private(set) var track: PlayTrackInfo?
     private var pending: EndReason?
     private var fx: FxSetting?

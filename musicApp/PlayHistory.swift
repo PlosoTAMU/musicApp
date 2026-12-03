@@ -202,12 +202,13 @@ final class PlayHistory {
             return
         }
         let ref = col.document(PlayLog.docId(month: month, part: at.part))
+        let owner = uid
         let value = PlayLog.dict(seg)
         let size = Self.byteEstimate(seg.id, value)
         let inc: [String: Any] = ["n": FieldValue.increment(Int64(1)), "b": FieldValue.increment(Int64(size))]
         let finish: (Error?) -> Void = { [weak self] err in
             guard let self else { return done(false) }
-            if err == nil {
+            if err == nil, self.uid == owner {   // counts belong to the home written to
                 self.bump(month, size)
                 // Removed (Song Stats) while it was uploading: tombstone it now.
                 if self.dropAfterUpload.remove(seg.id) != nil {
@@ -300,7 +301,9 @@ final class PlayHistory {
     /// "Delete history": forget the local journal and every unsent play from
     /// before `cut` (plays made after it stay; no cut: everything).
     func clearLocal(before cut: Int = .max) {
-        logger.stop()
+        // A listen started before the cut ends here; one started after it
+        // keeps recording (its next checkpoint re-journals it).
+        if let t = logger.openStart, t < cut { logger.stop() }
         queue = queue.filter { $0.t >= cut }
         let kept = Set(queue.map(\.id))
         homeOf = homeOf.filter { kept.contains($0.key) }; saveHomes()

@@ -122,6 +122,8 @@ struct TrackMeta {
     let cropEndMs: Int?
     let deleted: Bool
     let metaBy: String?
+    /// Device that wrote the tombstone (metaBy can be a later metadata write).
+    let deletedBy: String?
     /// `metaAt` as epoch ms (0 when absent or still a pending server
     /// timestamp). Only used to pick the canonical doc when two live docs
     /// carry the same yt — see LibraryReplicator.canonicalDocId(forYT:).
@@ -140,6 +142,7 @@ struct TrackMeta {
         self.cropEndMs = wireInt(dict["cropEndMs"])
         self.deleted = dict["deleted"] as? Bool ?? false
         self.metaBy = dict["metaBy"] as? String
+        self.deletedBy = dict["deletedBy"] as? String
         self.metaAtMs = (dict["metaAt"] as? Timestamp).map { Int($0.dateValue().timeIntervalSince1970 * 1000) } ?? 0
         self.song = SongMeta(wire: dict["song"])
     }

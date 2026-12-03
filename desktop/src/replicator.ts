@@ -231,7 +231,7 @@ export class Replicator {
         // that simply hasn't downloaded yet can't mass-tombstone.)
         if (sh && tombstoneOnMissing) {
           void updateDoc(ref, {
-            deleted: true, metaAt: serverTimestamp(), metaBy: DEVICE_ID,
+            deleted: true, deletedBy: DEVICE_ID, metaAt: serverTimestamp(), metaBy: DEVICE_ID,
           }).catch(() => {});
           delete this.shadow[yt]; this.saveShadow();
         }
