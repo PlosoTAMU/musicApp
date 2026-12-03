@@ -135,6 +135,7 @@ struct DebugScreens: ViewModifier {
             let songs = downloadManager.sortedDownloads.filter { $0.displayArtist != nil }.prefix(8)
             guard let first = songs.first else { return }
             play(first)
+            tab?.wrappedValue = 2
             Task {
                 // addToQueue is async and auto-starts when nothing plays yet:
                 // let the first song start before queueing the rest.
@@ -150,7 +151,6 @@ struct DebugScreens: ViewModifier {
                 }
                 NSLog("DebugScreens queue: current=%@ queue=%d previous=%d",
                       audioPlayer.currentTrack?.name ?? "nil", audioPlayer.queue.count, audioPlayer.previousQueue.count)
-                tab?.wrappedValue = 2
             }
         case "playlists":
             guard let pm = playlistManager else { return }
