@@ -26,6 +26,8 @@ struct QueueView: View {
     /// tracks silently vanished from Up Next here while every other device
     /// showed them (sync-audit-4 M13). Desktop draws a "not here yet" row.
     @State private var ghostQueue: [TrackRef] = []
+    /// Previous songs: the last 2 show above Now playing; "Show all" opens the rest.
+    @State private var showAllPrevious = false
 
     /// True while another device owns playback and this phone is a remote.
     @State private var isRemote = false
@@ -80,6 +82,14 @@ struct QueueView: View {
         return []
     }
 
+    /// "Playing from your queue, 6 songs left."
+    private var headerText: String {
+        if isRemote { return "Playing on another device" }
+        let left = upNextTracks.count
+        let tail = left == 0 ? "last song" : "\(left) \(left == 1 ? "song" : "songs") left"
+        return "Playing from \(effPlaylistMode ? "a playlist" : "your queue"), \(tail)"
+    }
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -99,28 +109,15 @@ struct QueueView: View {
                                     .foregroundColor(Theme.emberLight)
                             }
 
-                            Text(isRemote ? "PLAYING ON ANOTHER DEVICE" : (effPlaylistMode ? "PLAYING FROM PLAYLIST" : "PLAYING FROM QUEUE"))
-                                .font(Theme.eyebrowFont)
-                                .tracking(1.5)
+                            Text(headerText)
+                                .font(Theme.body(14, weight: .medium))
                                 .foregroundColor(Theme.boneDim)
+                                .lineLimit(1)
 
                             Spacer()
-
-                            if effPlaylistMode {
-                                Text("\(upNextTracks.count + 1) songs")
-                                    .font(Theme.caption(11))
-                                    .foregroundColor(Theme.boneFaint)
-                            } else {
-                                Text("\(effPrevious.count + 1 + queue.count) songs")
-                                    .font(Theme.caption(11))
-                                    .foregroundColor(Theme.boneFaint)
-                            }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .surfaceCard(corner: 12)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 6)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
                     }
 
                     if effCurrentName == nil && effPrevious.isEmpty {
@@ -157,10 +154,22 @@ struct QueueView: View {
                         .scrollIndicators(.visible)
                     } else {
                         List {
-                            // Previous songs (most recent at bottom)
+                            // Previous songs (most recent at bottom): the last
+                            // 2, dimmed, with "Show all" for the rest.
                             if !effPrevious.isEmpty {
-                                Section(header: SectionEyebrow("Previous")) {
-                                    ForEach(effPrevious) { track in
+                                Section {
+                                    if effPrevious.count > 2 {
+                                        Button(showAllPrevious ? "Show fewer" : "Show all \(effPrevious.count)") {
+                                            withAnimation { showAllPrevious.toggle() }
+                                        }
+                                        .font(Theme.body(14, weight: .semibold))
+                                        .foregroundColor(Theme.emberLight)
+                                        .listRowBackground(Color.clear)
+                                        .listRowSeparator(.hidden)
+                                        .moveDisabled(true)
+                                        .deleteDisabled(true)
+                                    }
+                                    ForEach(showAllPrevious ? effPrevious : Array(effPrevious.suffix(2))) { track in
                                         QueueTrackRow(
                                             track: track,
                                             downloadManager: downloadManager,
@@ -169,6 +178,7 @@ struct QueueView: View {
                                             audioPlayer: audioPlayer,
                                             isEnginePlaying: effIsPlaying
                                         )
+                                        .opacity(0.5)
                                         .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
                                         .listRowBackground(Color.clear)
                                         .listRowSeparator(.hidden)
@@ -340,10 +350,11 @@ struct QueueView: View {
                 // Show "Clear All" if there are ANY upcoming tracks (queue or playlist)
                 if !queue.isEmpty || !effPrevious.isEmpty || effPlaylistMode {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Clear All") {
+                        Button("Clear") {
                             audioPlayer.clearQueueAndExitPlaylist()
                         }
-                        .buttonStyle(ChipButtonStyle(tint: Theme.danger))
+                        .font(Theme.body(16, weight: .semibold))
+                        .foregroundColor(Theme.emberLight)
                     }
                 }
             }

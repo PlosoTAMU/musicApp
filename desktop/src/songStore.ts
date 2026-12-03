@@ -31,10 +31,10 @@ export class SongStore {
 
   /** Title and artist line for a row: the guess when it is confident
    *  enough, otherwise the file's own name and no artist line. */
-  display(yt: string | undefined, fallbackName: string): { title: string; artist: string } {
+  display(yt: string | undefined, fallbackName: string): { title: string; artist: string; version: string } {
     const s = this.get(yt);
-    if (!s || s.score < SHOW_THRESHOLD) return { title: fallbackName, artist: "" };
-    return { title: s.title, artist: s.artists.join(", ") };
+    if (!s || s.score < SHOW_THRESHOLD) return { title: fallbackName, artist: "", version: "" };
+    return { title: s.title, artist: s.artists.join(", "), version: s.version ?? "" };
   }
 
   /** Two LRCLIB searches, one per order. Null when offline or LRCLIB fails:

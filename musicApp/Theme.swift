@@ -116,9 +116,9 @@ enum Theme {
         tab.shadowColor = UIColor(Color.white.opacity(0.08))
         
         let item = UITabBarItemAppearance()
-        item.normal.iconColor = UIColor(boneFaint)
+        item.normal.iconColor = UIColor(boneDim)
         item.normal.titleTextAttributes = [
-            .foregroundColor: UIColor(boneFaint),
+            .foregroundColor: UIColor(boneDim),
             .font: roundedUIFont(size: 10, weight: .semibold)
         ]
         item.selected.iconColor = UIColor(emberLight)
@@ -143,26 +143,11 @@ enum Theme {
 
 // MARK: - App background
 
-/// The shared screen background: ink base with two very faint red glows so
-/// large empty areas don't read as flat black.
+/// The shared screen background: flat ink. (The two red radial glows were
+/// removed in the UI cleanup: red is kept for play, progress and selection.)
 struct AppBackground: View {
     var body: some View {
-        ZStack {
-            Theme.ink
-            RadialGradient(
-                colors: [Theme.red.opacity(0.10), .clear],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 420
-            )
-            RadialGradient(
-                colors: [Theme.redDeep.opacity(0.13), .clear],
-                center: .bottomLeading,
-                startRadius: 20,
-                endRadius: 480
-            )
-        }
-        .ignoresSafeArea()
+        Theme.ink.ignoresSafeArea()
     }
 }
 
@@ -698,5 +683,22 @@ extension View {
             )
             .presentationBackground(.clear)
         }
+    }
+}
+
+// MARK: - Outline tag
+
+/// Quiet outlined label: a song's version ("Slowed + Reverb"), "Cropped".
+struct OutlineTag: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text)
+            .font(Theme.caption(10, weight: .semibold))
+            .foregroundColor(Theme.boneDim)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(Capsule().stroke(Theme.boneFaint, lineWidth: 1))
     }
 }

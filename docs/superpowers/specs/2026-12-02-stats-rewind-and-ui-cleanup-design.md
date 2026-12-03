@@ -441,6 +441,12 @@ Sidebar item "Stats" (between Queue and playlists). Main area: same sections as
 iOS in a two-column grid; tables instead of rows; month picker. Rewind banner
 says "Your November Rewind is ready on your phone".
 
+**As built:** the desktop has no sidebar (Now Playing rail + one content
+column), so "Stats" is a link in the content header beside Lyrics; it swaps the
+content column for the Stats page and reads "Library" to go back. "Listening
+history…" is in the bottom status bar and in the Stats header, beside "Check
+artists". Song Stats opens as a dialog from a top-song row.
+
 ---
 
 ## 5. Rewind (iOS)
@@ -483,6 +489,13 @@ destructive red only inside confirmations and swipe actions.
 | Song Info | 1.5 rows; fewer eyebrows. |
 | Desktop | Row: title + artist line + version tag; ⋯ on every row; Play and Queue on hover and keyboard focus; search field and a separate "Download link" button; "Listening history…" in the sidebar. |
 | Copy | No em dashes or middle dots in new UI strings. |
+
+**As built (phase 6):** iOS Downloads keeps swipe right to queue alongside the
+new trailing swipe (Playlist, Delete); the source filter is a menu beside the
+search field. Desktop library rows drop the folder chip (folder stays
+searchable and in Song info); Play and Queue show on hover and keyboard focus,
+everything else is in ⋯ (same items as right-click). The desktop paste row is
+hidden until "Download link" is pressed or a download is running.
 
 Rejected review suggestions: one Firestore doc per play (12× the reads for a
 year view; the keyed month map is idempotent); moving Lyrics/Crop into a ⋯ menu

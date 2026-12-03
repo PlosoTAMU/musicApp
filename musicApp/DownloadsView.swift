@@ -18,14 +18,28 @@ struct DownloadsView: View {
     @State private var hasActiveDownload = false
     @State private var currentTrack: Track?
     @State private var isPlaying = false
-    
+    @State private var selecting = false
+    @State private var selection = Set<UUID>()
+    @State private var showAddSelection = false
+    @State private var sourceFilter: DownloadSource?
+
     var filteredDownloads: [Download] {
-        if searchText.isEmpty {
-            return downloadManager.sortedDownloads
-        } else {
-            return downloadManager.sortedDownloads.filter { 
-                $0.name.localizedCaseInsensitiveContains(searchText)
+        var all = downloadManager.sortedDownloads
+        if let sourceFilter { all = all.filter { $0.source == sourceFilter } }
+        guard !searchText.isEmpty else { return all }
+        return all.filter {
+            $0.name.localizedCaseInsensitiveContains(searchText)
+                || $0.displayTitle.localizedCaseInsensitiveContains(searchText)
+                || ($0.displayArtist ?? "").localizedCaseInsensitiveContains(searchText)
+        }
+    }
+
+    private func delete(_ download: Download) {
+        downloadManager.markForDeletion(download) { deletedDownload in
+            if audioPlayer.currentTrack?.id == deletedDownload.id {
+                audioPlayer.stop()
             }
+            playlistManager.removeFromAllPlaylists(deletedDownload.id)
         }
     }
     
@@ -42,12 +56,28 @@ struct DownloadsView: View {
                 AppBackground()
 
                 VStack(spacing: 0) {
-                    // Always-visible search bar
-                    ThemedSearchField(placeholder: "Search downloads", text: $searchText)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                    // Always-visible search bar, with the source filter beside it.
+                    HStack(spacing: 10) {
+                        ThemedSearchField(placeholder: "Search downloads", text: $searchText)
+                        Menu {
+                            Picker("Source", selection: $sourceFilter) {
+                                Text("All sources").tag(DownloadSource?.none)
+                                Text("YouTube").tag(DownloadSource?.some(.youtube))
+                                Text("Spotify").tag(DownloadSource?.some(.spotify))
+                                Text("Files").tag(DownloadSource?.some(.folder))
+                            }
+                        } label: {
+                            Image(systemName: sourceFilter == nil ? "line.3.horizontal.decrease.circle"
+                                                                  : "line.3.horizontal.decrease.circle.fill")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundColor(sourceFilter == nil ? Theme.boneDim : Theme.emberLight)
+                        }
+                        .accessibilityLabel("Filter by source")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
 
-                    List {
+                    List(selection: $selection) {
                         ForEach(filteredDownloads) { download in
                             DownloadRow(
                                 download: download,
@@ -67,14 +97,7 @@ struct DownloadsView: View {
                                 onAddToPlaylist: {
                                     showAddToPlaylist = download
                                 },
-                                onDelete: {
-                                    downloadManager.markForDeletion(download) { deletedDownload in
-                                        if audioPlayer.currentTrack?.id == deletedDownload.id {
-                                            audioPlayer.stop()
-                                        }
-                                        playlistManager.removeFromAllPlaylists(deletedDownload.id)
-                                    }
-                                },
+                                onDelete: { delete(download) },
                                 onRename: { newName in
                                     downloadManager.renameDownload(download, newName: newName)
                                     // Force refresh to show new name immediately
@@ -95,12 +118,15 @@ struct DownloadsView: View {
                                 }
                             )
                             .opacity(download.pendingDeletion ? 0.55 : 1.0)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 12))
                             .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                            .listRowSeparatorTint(Theme.seam)
+                            .alignmentGuide(.listRowSeparatorLeading) { _ in 60 }
+                            .tag(download.id)
                         }
                     }
                     .listStyle(.plain)
+                    .environment(\.editMode, .constant(selecting ? .active : .inactive))
                     .scrollContentBackground(.hidden)
                     .scrollIndicators(.visible)
                 }
@@ -114,6 +140,37 @@ struct DownloadsView: View {
                         Image(systemName: "antenna.radiowaves.left.and.right")
                     }
                     .buttonStyle(CircleControlButtonStyle(diameter: 32, tint: Theme.emberLight))
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(selecting ? "Done" : "Select") {
+                        selecting.toggle()
+                        selection = []
+                    }
+                    .font(Theme.body(15, weight: .semibold))
+                    .foregroundColor(Theme.emberLight)
+                }
+                if selecting {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Button("Add to playlist") { showAddSelection = true }
+                            .disabled(selection.isEmpty)
+                        Spacer()
+                        Text(selection.isEmpty ? "Select songs" : "\(selection.count) selected")
+                            .font(Theme.caption(13)).foregroundColor(Theme.boneDim)
+                        Spacer()
+                        Button("Delete", role: .destructive) {
+                            for d in downloadManager.downloads where selection.contains(d.id) { delete(d) }
+                            selection = []
+                            selecting = false
+                        }
+                        .disabled(selection.isEmpty)
+                    }
+                }
+            }
+            .sheet(isPresented: $showAddSelection) {
+                AddManyToPlaylistSheet(ids: Array(selection), playlistManager: playlistManager) {
+                    showAddSelection = false
+                    selection = []
+                    selecting = false
                 }
             }
             .sheet(isPresented: $showHomeSync) {
@@ -197,106 +254,111 @@ struct DownloadRow: View {
     @State private var newName: String = ""
     @State private var showSongInfo = false
     
+    @ObservedObject private var durations = DurationCache.shared
+
     var body: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 12) {
-                ZStack {
-                    AsyncThumbnailView(
-                        thumbnailPath: download.artworkPath,
-                        size: 48,
-                        cornerRadius: 10,
-                        grayscale: download.pendingDeletion
+            ZStack {
+                AsyncThumbnailView(
+                    thumbnailPath: download.artworkPath,
+                    size: 44,
+                    cornerRadius: 8,
+                    grayscale: download.pendingDeletion
+                )
+                // Pause icon overlay while this track is playing
+                if isCurrentlyPlaying && isEnginePlaying {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.black.opacity(0.4))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "pause.fill")
+                        .foregroundColor(Theme.bone)
+                        .font(.system(size: 13))
+                }
+            }
+            .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(download.displayTitle)
+                    .font(Theme.body(15, weight: isCurrentlyPlaying ? .bold : .medium))
+                    .foregroundColor(
+                        download.pendingDeletion
+                            ? Theme.boneFaint
+                            : (isCurrentlyPlaying ? Theme.emberLight : Theme.bone)
                     )
-                    
-                    // Pause icon overlay while this track is playing
-                    if isCurrentlyPlaying && isEnginePlaying {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.black.opacity(0.4))
-                            .frame(width: 48, height: 48)
-                        Image(systemName: "pause.fill")
-                            .foregroundColor(Theme.bone)
-                            .font(.system(size: 14))
-                    }
-                }
-                .frame(width: 48, height: 48)
-                
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(download.displayTitle)
-                        .font(Theme.body(15, weight: isCurrentlyPlaying ? .bold : .medium))
-                        .foregroundColor(
-                            download.pendingDeletion
-                                ? Theme.boneFaint
-                                : (isCurrentlyPlaying ? Theme.emberLight : Theme.bone)
-                        )
-                        .lineLimit(1)
-                    
-                    if download.pendingDeletion {
-                        Text("Tap to undo (5s)")
-                            .font(Theme.caption(10, weight: .semibold))
-                            .foregroundColor(Theme.emberLight)
-                    } else if let artist = download.displayArtist {
-                        Text(artist)
-                            .font(Theme.body(13))
-                            .foregroundColor(Theme.boneDim)
-                            .lineLimit(1)
-                    } else {
-                        SourceChip(source: download.source)
-                    }
-                }
-                
-                Spacer()
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                handleTap()
-            }
-            .contextMenu {
-                Button {
-                    showSongInfo = true
-                } label: {
-                    Label("Song Info", systemImage: "info.circle")
-                }
-                
-                Button {
-                    newName = download.name
-                    showRenameAlert = true
-                } label: {
-                    Label("Rename", systemImage: "pencil")
-                }
-                
-                if download.originalURL != nil {
-                    Button {
-                        onRedownload()
-                    } label: {
-                        Label("Redownload", systemImage: "arrow.clockwise")
+                    .lineLimit(1)
+
+                if download.pendingDeletion {
+                    Text("Tap to undo (5s)")
+                        .font(Theme.caption(11, weight: .semibold))
+                        .foregroundColor(Theme.emberLight)
+                } else {
+                    HStack(spacing: 6) {
+                        if let artist = download.displayArtist {
+                            Text(artist)
+                                .font(Theme.body(13))
+                                .foregroundColor(Theme.boneDim)
+                                .lineLimit(1)
+                        }
+                        if let v = download.songMeta.flatMap({ $0.isShown ? $0.version : nil }), !v.isEmpty {
+                            OutlineTag(v).layoutPriority(1)
+                        }
                     }
                 }
             }
-            
-            // Animated EQ bars while this track is playing
+
+            Spacer(minLength: 4)
+
             if isCurrentlyPlaying && isEnginePlaying {
                 EQIndicator()
             }
-            
-            if !download.pendingDeletion {
-                Button(action: onAddToPlaylist) {
-                    Image(systemName: "plus.circle")
-                        .font(.system(size: 19, weight: .medium))
+
+            if let secs = durations.seconds[download.id], !download.pendingDeletion {
+                Text(DurationCache.format(cropped(secs)))
+                    .font(Theme.caption(12))
+                    .monospacedDigit()
+                    .foregroundColor(Theme.boneFaint)
+            }
+
+            if download.pendingDeletion {
+                Button(action: onDelete) {
+                    Image(systemName: "arrow.uturn.backward.circle.fill")
+                        .font(.system(size: 18, weight: .medium))
                         .foregroundColor(Theme.emberLight)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Undo delete")
+            } else {
+                Menu {
+                    Button { onAddToPlaylist() } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+                    Button { showSongInfo = true } label: { Label("Song info", systemImage: "info.circle") }
+                    Button {
+                        newName = download.name
+                        showRenameAlert = true
+                    } label: { Label("Rename", systemImage: "pencil") }
+                    if download.originalURL != nil {
+                        Button { onRedownload() } label: { Label("Redownload", systemImage: "arrow.clockwise") }
+                    }
+                    Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.boneDim)
+                        .frame(width: 32, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More for \(download.displayTitle)")
             }
-            
-            Button(action: onDelete) {
-                Image(systemName: download.pendingDeletion ? "arrow.uturn.backward.circle.fill" : "trash")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(download.pendingDeletion ? Theme.emberLight : Theme.danger)
-            }
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .surfaceCard()
+        .contentShape(Rectangle())
+        .onTapGesture { handleTap() }
+        .task(id: download.id) { durations.load(download.id, url: download.url) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !download.pendingDeletion {
+                Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
+                Button { onAddToPlaylist() } label: { Label("Playlist", systemImage: "text.badge.plus") }
+                    .tint(Theme.smokeRaised)
+            }
+        }
         .swipeToQueue {
             let folderName = folderName(for: download.source)
             let track = Track(id: download.id, name: download.name, url: download.url, folderName: folderName, cropStartTime: download.cropStartTime, cropEndTime: download.cropEndTime)
@@ -329,6 +391,13 @@ struct DownloadRow: View {
         }
     }
     
+    /// Length as played: a cropped song shows its cropped length.
+    private func cropped(_ secs: Double) -> Double {
+        let a = download.cropStartTime ?? 0
+        let b = download.cropEndTime ?? secs
+        return max(0, min(b, secs) - a)
+    }
+
     private func folderName(for source: DownloadSource) -> String {
         switch source {
         case .youtube: return "YouTube"
@@ -382,45 +451,29 @@ struct SongInfoSheet: View {
                     }
                     .listRowBackground(Theme.smoke)
 
-                    Section(header: SectionEyebrow("Display")) {
-                        InfoRow(label: "YouTube title", value: download.name)
-                        InfoRow(label: "Source", value: download.source.rawValue.capitalized)
+                    Section {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text("Source").font(Theme.caption(12)).foregroundColor(Theme.boneDim)
+                                .frame(width: 96, alignment: .leading)
+                            SourceChip(source: download.source)
+                            Spacer(minLength: 0)
+                        }
+                        InfoRow(label: "Video title", value: download.name)
+                        if download.source == .spotify {
+                            InfoRow(label: "Spotify link", value: download.originalURL ?? "None")
+                            InfoRow(label: "Spotify title", value: download.spotifyTitle ?? "None")
+                            InfoRow(label: "Searched for", value: download.youtubeSearchQuery ?? "None")
+                            InfoRow(label: "YouTube link", value: download.youtubeURL ?? "None")
+                        } else {
+                            InfoRow(label: "Link", value: download.originalURL ?? download.youtubeURL ?? "None")
+                        }
+                        InfoRow(label: "Video ID", value: download.videoID ?? "None")
+                        if download.cropStartTime != nil || download.cropEndTime != nil {
+                            InfoRow(label: "Cropped", value: "\(download.cropStartTime.map { DurationCache.format($0) } ?? "0:00") to \(download.cropEndTime.map { DurationCache.format($0) } ?? "the end")")
+                        }
+                        InfoRow(label: "File", value: download.url.lastPathComponent)
                     }
                     .listRowBackground(Theme.smoke)
-                    
-                    if download.source == .spotify {
-                        Section(header: SectionEyebrow("Spotify")) {
-                            InfoRow(label: "Original URL", value: download.originalURL ?? "—")
-                            InfoRow(label: "Spotify Title", value: download.spotifyTitle ?? "—")
-                            InfoRow(label: "YouTube Search Query", value: download.youtubeSearchQuery ?? "—")
-                        }
-                        .listRowBackground(Theme.smoke)
-                        Section(header: SectionEyebrow("YouTube")) {
-                            InfoRow(label: "YouTube URL", value: download.youtubeURL ?? "—")
-                            InfoRow(label: "YouTube Video ID", value: download.videoID ?? "—")
-                        }
-                        .listRowBackground(Theme.smoke)
-                    } else {
-                        Section(header: SectionEyebrow("YouTube")) {
-                            InfoRow(label: "URL", value: download.originalURL ?? download.youtubeURL ?? "—")
-                            InfoRow(label: "Video ID", value: download.videoID ?? "—")
-                        }
-                        .listRowBackground(Theme.smoke)
-                    }
-                    
-                    Section(header: SectionEyebrow("File")) {
-                        InfoRow(label: "Filename", value: download.url.lastPathComponent)
-                        InfoRow(label: "File Path", value: download.url.path)
-                    }
-                    .listRowBackground(Theme.smoke)
-                    
-                    if download.cropStartTime != nil || download.cropEndTime != nil {
-                        Section(header: SectionEyebrow("Crop")) {
-                            InfoRow(label: "Start", value: download.cropStartTime.map { String(format: "%.2fs", $0) } ?? "—")
-                            InfoRow(label: "End", value: download.cropEndTime.map { String(format: "%.2fs", $0) } ?? "—")
-                        }
-                        .listRowBackground(Theme.smoke)
-                    }
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -527,17 +580,72 @@ struct SongEditSheet: View {
 struct InfoRow: View {
     let label: String
     let value: String
-    
+
+    /// Label and value on one line; a long value wraps under itself.
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(Theme.caption(11))
+                .font(Theme.caption(12))
                 .foregroundColor(Theme.boneDim)
+                .frame(width: 96, alignment: .leading)
             Text(value)
-                .font(Theme.body(13))
+                .font(Theme.body(14))
                 .foregroundColor(Theme.bone)
                 .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
+    }
+}
+
+/// "Add to playlist" for a multi-selection.
+struct AddManyToPlaylistSheet: View {
+    let ids: [UUID]
+    @ObservedObject var playlistManager: PlaylistManager
+    let onDone: () -> Void
+    @State private var newName = ""
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppBackground()
+                List {
+                    Section {
+                        HStack {
+                            TextField("New playlist", text: $newName)
+                                .foregroundColor(Theme.bone)
+                            Button("Create") {
+                                let p = playlistManager.createPlaylist(name: newName.trimmingCharacters(in: .whitespaces))
+                                add(to: p.id)
+                            }
+                            .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                    }
+                    .listRowBackground(Theme.smoke)
+                    Section {
+                        ForEach(playlistManager.playlists) { p in
+                            Button { add(to: p.id) } label: {
+                                HStack {
+                                    Text(p.name).foregroundColor(Theme.bone)
+                                    Spacer()
+                                    Text("\(p.trackIDs.count) songs").font(Theme.caption(12)).foregroundColor(Theme.boneDim)
+                                }
+                            }
+                        }
+                    }
+                    .listRowBackground(Theme.smoke)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Add \(ids.count) \(ids.count == 1 ? "song" : "songs")")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone) } }
+        }
+    }
+
+    private func add(to playlist: UUID) {
+        let have = Set(playlistManager.playlists.first { $0.id == playlist }?.trackIDs ?? [])
+        for id in ids where !have.contains(id) { playlistManager.addToPlaylist(playlist, downloadID: id) }
+        onDone()
     }
 }

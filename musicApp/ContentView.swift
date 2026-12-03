@@ -556,12 +556,11 @@ struct MiniPlayerBar: View {
         if isIdleResumable { return nil }
         return SongDisplay.artist(activeTrack?.id)
     }
-    private var displayFolder: String {
-        if isIdleResumable {
-            return syncManager.engine.mirrorTrack == nil ? "NOT ON THIS DEVICE YET" : "PAUSED · TAP TO CONTINUE HERE"
-        }
-        return isRemote ? (remotePB?.track?.folder ?? "")
-                         : (audioPlayer.currentTrack?.folderName ?? "")
+    /// Second line when there is no artist: only the paused-session prompt.
+    /// (The folder name used to show here; the cleanup dropped it.)
+    private var displayStatus: String? {
+        guard isIdleResumable else { return nil }
+        return syncManager.engine.mirrorTrack == nil ? "Not on this device yet." : "Paused. Tap to play here."
     }
     private var displayIsPlaying: Bool {
         if isIdleResumable { return false }
@@ -672,10 +671,9 @@ struct MiniPlayerBar: View {
                                     .foregroundColor(Theme.bone.opacity(0.7))
                                     .lineLimit(1)
                                     .shadow(color: .black.opacity(0.3), radius: 2)
-                            } else {
-                                Text(displayFolder.uppercased())
-                                    .font(Theme.eyebrowFont)
-                                    .tracking(1.2)
+                            } else if let status = displayStatus {
+                                Text(status)
+                                    .font(Theme.body(12))
                                     .foregroundColor(Theme.bone.opacity(0.7))
                                     .lineLimit(1)
                                     .shadow(color: .black.opacity(0.3), radius: 2)
@@ -829,6 +827,7 @@ struct NowPlayingView: View {
     @State private var transferRequested = false
     @State private var localSeekPosition: Double = 0
     @State private var showPlaylistPicker = false
+    @State private var bgTint: Color = Theme.ink
     @State private var backgroundImage: UIImage?
     @State private var showRenameAlert = false
     @State private var newTrackName: String = ""
@@ -1095,34 +1094,21 @@ struct NowPlayingView: View {
     
     // MARK: - Extracted Subviews
     
+    /// Flat tint sampled from the artwork, darkened until bone text on it
+    /// reaches 7:1 (same rule as Rewind).
     @ViewBuilder
     private var backgroundLayer: some View {
-        ZStack {
-            if let bgImage = backgroundImage {
-                Image(uiImage: bgImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
-                    .blur(radius: 55)
-                    .scaleEffect(1.3)
-                    // Desaturate toward the red/black identity so wildly
-                    // colored artwork doesn't fight the theme.
-                    .saturation(0.65)
-                    .overlay(Theme.ink.opacity(0.35))
-            } else {
-                Theme.ink
-            }
-            
-            // Red glow rising from the bottom — the signature of the
-            // red/black Now Playing screen.
-            RadialGradient(
-                colors: [Theme.red.opacity(0.28), .clear],
-                center: .bottom,
-                startRadius: 10,
-                endRadius: 460
-            )
-        }
-        .ignoresSafeArea()
+        bgTint
+            .animation(.easeInOut(duration: 0.4), value: bgTint)
+            .ignoresSafeArea()
+            .onAppear { bgTint = Self.tint(for: backgroundImage) }
+            .onChange(of: backgroundImage) { img in bgTint = Self.tint(for: img) }
+    }
+
+    static func tint(for image: UIImage?) -> Color {
+        guard let avg = image?.averageRGB else { return Theme.ink }
+        let d = RewindDeck.darkenForBone(avg)
+        return Color(red: d.r, green: d.g, blue: d.b)
     }
 
     @ViewBuilder
@@ -1137,62 +1123,40 @@ struct NowPlayingView: View {
 
             Spacer()
 
-            // The queue (Up Next sheet) opens from the Up Next strip under the
-            // transport — no separate list button up here.
-            Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    // In remote mode the owner holds the audio, so send intent
-                    // rather than flipping a local flag nothing here reads.
-                    if isRemoteControlled { engine.setLoop(!displayIsLooping) }
-                    else { audioPlayer.isLoopEnabled.toggle() }
-                }
-            } label: {
-                Image(systemName: "repeat")
-                    .rotationEffect(.degrees(displayIsLooping ? 360 : 0))
-            }
-            .buttonStyle(CircleControlButtonStyle(
-                diameter: 40,
-                tint: displayIsLooping ? Theme.ink : Theme.bone,
-                filled: displayIsLooping
-            ))
-            
-            Button {
-                audioPlayer.effectsBypass.toggle()
-            } label: {
-                Image(systemName: "slider.vertical.3")
-            }
-            .buttonStyle(CircleControlButtonStyle(
-                diameter: 40,
-                tint: audioPlayer.effectsBypass ? Theme.bone : Theme.ink,
-                filled: !audioPlayer.effectsBypass
-            ))
-            
-            // Every option is a first-class button — no ⋯ menu. Five options
-            // after the dismiss chevron: loop, effects, lyrics,
-            // add-to-playlist, crop. (Up Next lives on the strip below.)
-            Button {
-                showLyrics = true
-            } label: {
-                Image(systemName: "quote.bubble")
-            }
-            .buttonStyle(CircleControlButtonStyle(diameter: 40, tint: Theme.bone))
-
-            Button {
-                showPlaylistPicker = true
-            } label: {
-                Image(systemName: "plus")
-            }
-            .buttonStyle(CircleControlButtonStyle(diameter: 40, tint: Theme.bone))
-
-            Button {
-                showCropSheet = true
-            } label: {
-                Image(systemName: "scissors")
-            }
-            .buttonStyle(CircleControlButtonStyle(diameter: 40, tint: Theme.bone))
+            // Repeat, Effects, Lyrics, Add and Crop live in the labelled row
+            // under the transport (controlRow); only dismiss stays up here.
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
+    }
+
+    /// Every option is first-class and labelled: Repeat, Effects, Lyrics,
+    /// Add, Crop. Effects shows its value in red while on.
+    private var effectsLabel: String {
+        guard !audioPlayer.effectsBypass else { return "Effects" }
+        let s = audioPlayer.playbackSpeed
+        return abs(s - 1) > 0.001 ? String(format: "%.2f×", s) : "On"
+    }
+
+    @ViewBuilder
+    private var controlRow: some View {
+        HStack(spacing: 0) {
+            NowPlayingOption(icon: "repeat", label: displayIsLooping ? "Repeat one" : "Repeat",
+                             on: displayIsLooping) {
+                // In remote mode the owner holds the audio, so send intent
+                // rather than flipping a local flag nothing here reads.
+                if isRemoteControlled { engine.setLoop(!displayIsLooping) }
+                else { audioPlayer.isLoopEnabled.toggle() }
+            }
+            NowPlayingOption(icon: "slider.vertical.3", label: effectsLabel, on: !audioPlayer.effectsBypass) {
+                audioPlayer.effectsBypass.toggle()
+            }
+            NowPlayingOption(icon: "quote.bubble", label: "Lyrics", on: false) { showLyrics = true }
+            NowPlayingOption(icon: "plus", label: "Add", on: false) { showPlaylistPicker = true }
+            NowPlayingOption(icon: "scissors", label: "Crop", on: false) { showCropSheet = true }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
     }
 
     /// The owning device stopped heartbeating: it drains no commands, so the
@@ -1310,6 +1274,7 @@ struct NowPlayingView: View {
             titleView
             progressBar
             playbackControls
+            controlRow
             if !isRemoteControlled { volumeBar }
             upNextStrip
         }
@@ -1437,21 +1402,10 @@ struct NowPlayingView: View {
                     .accessibilityLabel("by \(artist)")
             }
 
-            // Crop indicator badge
+            // Crop indicator: quiet outline tag.
             if let track = displayTrack,
                track.cropStartTime != nil || track.cropEndTime != nil {
-                HStack(spacing: 4) {
-                    Image(systemName: "scissors")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text("CROPPED")
-                        .font(Theme.eyebrowFont)
-                        .tracking(1.2)
-                }
-                .foregroundColor(Theme.redLight)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Theme.redDeep.opacity(0.22)))
-                .overlay(Capsule().strokeBorder(Theme.redLight.opacity(0.35), lineWidth: 1))
+                OutlineTag("Cropped")
             }
         }
         .padding(.horizontal, 28)
@@ -2645,5 +2599,31 @@ extension String {
         let fontAttributes = [NSAttributedString.Key.font: font]
         let size = self.size(withAttributes: fontAttributes)
         return size.width
+    }
+}
+
+/// One labelled option under the Now Playing transport.
+struct NowPlayingOption: View {
+    let icon: String
+    let label: String
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(height: 22)
+                Text(label)
+                    .font(Theme.caption(11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundColor(on ? Theme.redLight : Theme.bone)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(on ? "On" : "")
     }
 }

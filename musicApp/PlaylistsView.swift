@@ -39,7 +39,7 @@ struct PlaylistsView: View {
                                 } label: {
                                     PlaylistCardLabel(
                                         playlist: playlist,
-                                        coverThumbnailPath: coverThumbnailPath(for: playlist),
+                                        coverPaths: coverPaths(for: playlist),
                                         duration: cachedDurations[playlist.id] ?? 0
                                     )
                                 }
@@ -132,14 +132,16 @@ struct PlaylistsView: View {
         }
     }
     
-    /// First track's artwork doubles as the playlist cover.
-    private func coverThumbnailPath(for playlist: Playlist) -> String? {
+    /// Cover: the first four distinct artworks (a 2×2 collage), else the first.
+    private func coverPaths(for playlist: Playlist) -> [String] {
+        var out: [String] = []
         for trackID in playlist.trackIDs {
-            if let path = downloadManager.getDownload(byID: trackID)?.artworkPath {
-                return path
+            if let path = downloadManager.getDownload(byID: trackID)?.artworkPath, !out.contains(path) {
+                out.append(path)
+                if out.count == 4 { break }
             }
         }
-        return nil
+        return out
     }
     
     /// Compute all playlist durations off the main thread
@@ -185,37 +187,67 @@ struct PlaylistsView: View {
 
 private struct PlaylistCardLabel: View {
     let playlist: Playlist
-    let coverThumbnailPath: String?
+    let coverPaths: [String]
     let duration: TimeInterval
-    
+
     var body: some View {
         HStack(spacing: 14) {
-            AsyncThumbnailView(
-                thumbnailPath: coverThumbnailPath,
-                size: 54,
-                cornerRadius: 12
-            )
-            
+            PlaylistCover(paths: coverPaths, size: 56)
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.name)
                     .font(Theme.title(16, weight: .semibold))
                     .foregroundColor(Theme.bone)
                     .lineLimit(1)
-                
-                Text("\(playlist.trackIDs.count) songs  •  \(formatDuration(duration))")
-                    .font(Theme.caption(11))
+
+                Text(PlaylistLength.summary(songs: playlist.trackIDs.count, seconds: duration))
+                    .font(Theme.caption(12))
                     .foregroundColor(Theme.boneDim)
             }
-            
+
             Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
     }
-    
-    private func formatDuration(_ duration: TimeInterval) -> String {
-        let hours = Int(duration) / 3600
-        let minutes = (Int(duration) % 3600) / 60
-        let seconds = Int(duration) % 60
-        return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+}
+
+/// 2×2 collage of the first four artworks; one image when there are fewer.
+struct PlaylistCover: View {
+    let paths: [String]
+    let size: CGFloat
+    var body: some View {
+        Group {
+            if paths.count >= 4 {
+                let half = size / 2
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        AsyncThumbnailView(thumbnailPath: paths[0], size: half, cornerRadius: 0)
+                        AsyncThumbnailView(thumbnailPath: paths[1], size: half, cornerRadius: 0)
+                    }
+                    HStack(spacing: 0) {
+                        AsyncThumbnailView(thumbnailPath: paths[2], size: half, cornerRadius: 0)
+                        AsyncThumbnailView(thumbnailPath: paths[3], size: half, cornerRadius: 0)
+                    }
+                }
+            } else {
+                AsyncThumbnailView(thumbnailPath: paths.first, size: size, cornerRadius: 0)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityHidden(true)
+    }
+}
+
+enum PlaylistLength {
+    /// "1 hr 18 min", "42 min", "Under a minute".
+    static func text(_ seconds: TimeInterval) -> String {
+        let m = Int(seconds) / 60
+        if m == 0 { return seconds > 0 ? "Under a minute" : "0 min" }
+        return m >= 60 ? "\(m / 60) hr \(m % 60) min" : "\(m) min"
+    }
+
+    static func summary(songs: Int, seconds: TimeInterval) -> String {
+        "\(songs) \(songs == 1 ? "song" : "songs"), \(text(seconds))"
     }
 }

@@ -381,6 +381,21 @@
     .row-actions { display: flex; align-items: center; gap: 5px; flex: none;
       opacity: .72; transition: opacity .15s; }
     .panel li:hover .row-actions, .panel li:focus-within .row-actions { opacity: 1; }
+    /* Library rows: Play/Queue on hover or keyboard focus; ⋯ always. */
+    #library-list .row-actions { opacity: 1; }
+    #library-list .row-hover { display: flex; gap: 5px; visibility: hidden; }
+    #library-list li:hover .row-hover, #library-list li:focus-within .row-hover { visibility: visible; }
+    #library-list li:focus-visible { outline: 2px solid var(--red-light); outline-offset: -2px; }
+    .row-more { background: none; border: none; color: var(--bone-dim); font-size: 18px; line-height: 1;
+      cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+    .row-more:hover, .row-more:focus-visible { color: var(--bone); background: var(--smoke-raised); }
+    .vtag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--bone-faint);
+      border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--bone-dim); vertical-align: 1px; }
+    .dl-row[hidden] { display: none !important; }
+    .ghost-btn { flex: none; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 13px;
+      font-weight: 600; color: var(--bone); background: var(--smoke-raised); border: 1px solid var(--seam);
+      cursor: pointer; }
+    .ghost-btn:hover, .ghost-btn:focus-visible { border-color: var(--bone-faint); }
     .act {
       display: inline-flex; align-items: center; gap: 5px;
       background: var(--smoke-raised); border: 1px solid var(--seam);
@@ -411,8 +426,7 @@
     .list-empty { color: var(--bone-faint); font-size: 13px; padding: 12px 4px; }
     /* Queue status strip — "PLAYING FROM QUEUE · N songs" (twin of iOS). */
     #queue-status { display: flex; align-items: center; gap: 8px; margin-top: 8px;
-      font-size: 10px; font-weight: 600; letter-spacing: 1.2px;
-      text-transform: uppercase; color: var(--bone-dim); }
+      font-size: 13px; font-weight: 500; color: var(--bone-dim); }
     #queue-status .qs-icon { color: var(--red-light); font-size: 13px;
       line-height: 1; letter-spacing: 0; }
     #queue-status .qs-count { margin-left: auto; letter-spacing: .5px;
@@ -541,7 +555,7 @@
 
     /* ── Stats page (statsView.ts) ─────────────────────────────────────── */
     .content.stats-mode > :not(.content-head):not(#stats-page) { display: none !important; }
-    .content.stats-mode #search-input, .content.stats-mode #btn-lyrics { visibility: hidden; }
+    .content.stats-mode #search-input, .content.stats-mode #btn-lyrics, .content.stats-mode #btn-dl-open { visibility: hidden; }
     #stats-page { flex: 1; overflow-y: auto; margin-bottom: 14px; padding: 18px 22px; }
     .st-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
     .st-head h2 { font-size: 26px; font-weight: 800; }
@@ -833,14 +847,15 @@
     <div class="content">
       <div class="content-head">
         <input id="search-input" placeholder="Search your library…" />
+        <button id="btn-dl-open" class="ghost-btn">Download link</button>
         <button id="btn-lyrics" class="link">Lyrics</button>
         <button id="btn-stats" class="link">Stats</button>
       </div>
 
       <div class="panel" id="stats-page" hidden></div>
 
-      <div class="dl-row">
-        <input id="dl-input" placeholder="Paste a YouTube or Spotify link — track, playlist, or album — to download…" />
+      <div class="dl-row" hidden>
+        <input id="dl-input" placeholder="Paste a YouTube or Spotify link to a track, playlist or album" />
         <button id="btn-dl" class="link">Download</button>
         <span id="dl-status"></span>
       </div>
@@ -874,7 +889,7 @@
         </div>
         <div id="queue-status" hidden>
           <span class="qs-icon">≡</span>
-          <span class="qs-label">Playing from queue</span>
+          <span class="qs-label">Playing from your queue</span>
           <span class="qs-count" id="queue-status-count"></span>
         </div>
         <ul id="queue"></ul>
@@ -910,6 +925,7 @@
 
   <div class="statusline">
     <button id="btn-library" class="link">Change music folder</button>
+    <button id="btn-history" class="link">Listening history…</button>
     <span id="fs-hint" title="The music folder is watched: rename, move, or delete files in your file manager and the change replicates to every device — same as editing in-app.">Disk renames / moves / deletes sync too</span>
     <span id="repl-status"></span>
     <span class="spacer"></span>

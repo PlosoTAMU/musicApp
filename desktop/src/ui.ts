@@ -312,6 +312,16 @@ function wire() {
 
   // Stats page (spec §4.2)
   $("btn-stats").onclick = () => toggleStats();
+  $("btn-history").onclick = () => void statsPageFor().historyDialog();
+  // "Download link": the paste row stays out of the way until asked for.
+  $("btn-dl-open").onclick = () => {
+    const row = document.querySelector(".dl-row") as HTMLElement;
+    row.hidden = !row.hidden || !!$("dl-status").textContent;
+    if (!row.hidden) ($("dl-input") as HTMLInputElement).focus();
+  };
+  new MutationObserver(() => {
+    if ($("dl-status").textContent) (document.querySelector(".dl-row") as HTMLElement).hidden = false;
+  }).observe($("dl-status"), { childList: true, characterData: true, subtree: true });
 
   // Lyrics
   $("btn-lyrics").onclick = () => {
@@ -1755,31 +1765,30 @@ function rowActions(t: LocalTrack): HTMLElement {
   const wrap = document.createElement("span");
   wrap.className = "row-actions";
   const ref = t.yt ? { id: t.id, name: t.name, yt: t.yt } : { id: t.id, name: t.name };
-  wrap.appendChild(actionBtn("▶", "Play", "Play now (on whichever device is playing)",
+  // Play and Queue show on hover and keyboard focus; everything else lives in
+  // the ⋯ menu (same items as right-click), which is always visible.
+  const hover = document.createElement("span");
+  hover.className = "row-hover";
+  hover.appendChild(actionBtn("▶", "Play", "Play now (on whichever device is playing)",
     () => run(() => engine.playLocal(t)), "primary"));
-  wrap.appendChild(actionBtn("＋", "Queue", "Add to the up-next queue",
+  hover.appendChild(actionBtn("＋", "Queue", "Add to the up-next queue",
     () => engine.queueLocal(t)));
-  // With a playlist open, one tap drops it straight into that playlist;
-  // otherwise the pill opens the playlist picker.
+  // With a playlist open, one tap drops it straight into that playlist.
   if (openPlaylistId) {
     const name = playlistSync.playlists.find(p => p.id === openPlaylistId)?.name ?? "playlist";
-    wrap.appendChild(actionBtn("♪", `Add to ${name}`, `Add to the open playlist “${name}”`,
+    hover.appendChild(actionBtn("♪", `Add to ${name}`, `Add to the open playlist "${name}"`,
       () => { void playlistSync.addTrack(openPlaylistId!, ref); }));
-  } else {
-    wrap.appendChild(actionBtn("♪", "Playlist", "Add to a playlist…", b => {
-      const r = b.getBoundingClientRect(); addToPlaylistMenu(r.left, r.bottom, ref);
-    }));
   }
-  if (t.yt && !coord.demo)
-    wrap.appendChild(actionBtn("✂", "Crop", "Trim the start/end of this track",
-      () => editCrop(t)));
-  wrap.appendChild(actionBtn("✎", "Rename", "Rename this song (syncs to every device)",
-    () => showPrompt("Rename song", t.name, v => renameTrack(t, v))));
-  wrap.appendChild(actionBtn("ⓘ", "Info", "Song info (file, source, crop)", b => {
-    const r = b.getBoundingClientRect(); showInfoPop(r.left, r.bottom, t);
-  }, "icon-only"));
-  wrap.appendChild(actionBtn("✕", "Delete", "Delete from every device (5 s undo)",
-    () => deleteTrack(t), "danger"));
+  wrap.appendChild(hover);
+  const more = document.createElement("button");
+  more.className = "row-more"; more.textContent = "⋯"; more.title = "More";
+  more.setAttribute("aria-label", `More for ${songStore.display(t.yt, t.name).title}`);
+  more.onclick = e => {
+    e.stopPropagation();
+    const r = more.getBoundingClientRect();
+    trackMenu(r.left, r.bottom, t);
+  };
+  wrap.appendChild(more);
   return wrap;
 }
 
@@ -2097,14 +2106,16 @@ function renderLibrary() {
   // shown whenever something is playing. Twin of the iOS QueueView strip.
   const hasCurrent = !!playingRef;
   $("queue-status").hidden = !hasCurrent;
-  $("queue-status-count").textContent =
-    `${prev.length + (hasCurrent ? 1 : 0) + q.length} songs`;
+  // "Playing from your queue, 6 songs left" (twin of iOS QueueView header).
+  $("queue-status-count").textContent = "";
+  ($("queue-status").querySelector(".qs-label") as HTMLElement).textContent =
+    `Playing from your queue, ${q.length === 0 ? "last song" : `${q.length} ${q.length === 1 ? "song" : "songs"} left`}`;
 
   $("queue-clear").hidden = q.length === 0 && prev.length === 0;
   if (q.length === 0) {
     const d = document.createElement("div");
     d.className = "list-empty";
-    d.textContent = "Queue is empty — hover a library song and press ＋, or drag songs in";
+    d.textContent = "Queue is empty. Hover a library song and press ＋, or drag songs in.";
     queueEl.appendChild(d);
   }
   q.forEach((ref, i) => {
@@ -2207,16 +2218,23 @@ function renderLibrary() {
     const shown = songStore.display(t.yt, t.name);
     const title = document.createElement("span");
     title.className = "title"; title.textContent = shown.title;
-    if (shown.artist) {
+    if (shown.artist || shown.version) {
       const by = document.createElement("span");
       by.className = "artist"; by.textContent = shown.artist;
+      if (shown.version) {
+        const v = document.createElement("span");
+        v.className = "vtag"; v.textContent = shown.version;
+        by.appendChild(v);
+      }
       title.appendChild(by);
     }
     li.appendChild(title);
 
-    const folder = document.createElement("span");
-    folder.className = "chip"; folder.textContent = t.folder;
-    li.appendChild(folder);
+    // Keyboard: rows take focus (Play/Queue appear), Enter plays.
+    li.tabIndex = 0;
+    li.onkeydown = e => {
+      if (e.key === "Enter" && e.target === li) { e.preventDefault(); li.click(); }
+    };
 
     li.appendChild(rowActions(t));
 
@@ -2258,6 +2276,7 @@ if (process.env.PULSOR_SHOT) {
     engine.player.current = engine.library[0];
     renderAll();
     $("library-list").querySelectorAll("li")[0]?.classList.add("playing");
+    if (view === "library") ($("library-list").querySelectorAll("li")[2] as HTMLElement | undefined)?.focus();
     if (view === "info" || view === "edit") {
       const t = engine.library[0];
       showInfoPop(560, 140, t);
