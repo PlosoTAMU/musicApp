@@ -1,11 +1,11 @@
 // Desktop Stats glue: loads plays from Firestore (plus this device's unsent
 // segments), feeds StatsView, and owns the Listening history and Check
 // artists dialogs. Spec §2.8, §1.6, §4.2.
-import { Firestore, doc, getDoc, getDocs, getDocsFromServer, setDoc, deleteDoc, collection } from "firebase/firestore";
+import { Firestore, doc, getDoc, getDocs, getDocsFromServer, setDoc, deleteDoc, collection, runTransaction } from "firebase/firestore";
 import { StatsView, StatsSource } from "./statsView";
 import { mergeListens, segmentsFromDocs, monthsToLoad, previousPeriod, Listen, Period, SongInfo,
   monthPeriod, computeStats } from "./statsEngine";
-import { Segment, playsDocId, monthKey } from "./playLog";
+import { Segment, playsDocId, monthKey, byteEstimate } from "./playLog";
 import type { PlayHistory } from "./playHistory";
 import type { SongStore } from "./songStore";
 import { serverClock } from "./serverClock";
@@ -181,9 +181,26 @@ export class StatsPage {
           return;
         }
         ov.remove();
+        const cut = serverClock.nowMs;
         h.clearLocal();
-        await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: serverClock.nowMs }, { merge: true });
-        await Promise.all(snaps.flatMap(s => s.docs.map(x => deleteDoc(x.ref))));
+        await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: cut }, { merge: true });
+        const [plays, recaps] = snaps;
+        await Promise.all(recaps.docs.map(x => deleteDoc(x.ref)));
+        // Per doc, in a transaction: drop only segments from before the cut.
+        // A plain delete could land late and erase plays another device made
+        // after it; a transaction never runs offline and re-reads on a race.
+        for (const p of plays.docs) {
+          await runTransaction(this.d.db, async tx => {
+            const snap = await tx.get(p.ref);
+            if (!snap.exists()) return;
+            const data = snap.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> };
+            const keep = Object.fromEntries(Object.entries(data.e ?? {}).filter(([, s]) => s.t >= cut));
+            const ids = Object.keys(keep);
+            if (!ids.length) { tx.delete(p.ref); return; }
+            tx.set(p.ref, { e: keep, n: ids.length, b: ids.reduce((b, id) => b + byteEstimate(id, keep[id]), 0),
+              ...(data.x ? { x: data.x } : {}) });
+          }).catch(e => console.log("[history] prune failed", e));
+        }
         this.refresh();
       };
     };

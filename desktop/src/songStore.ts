@@ -146,6 +146,13 @@ export class SongStore {
     return s ? songToWire(s) : undefined;
   }
 
+  /** The cloud holds a guess over this device's correction (written by a
+   *  device that hadn't seen it yet): the caller pushes the correction back. */
+  shouldHeal(yt: string, wire: unknown): boolean {
+    const incoming = songFromWire(wire), cur = this.map[yt];
+    return !!incoming && cur?.src === "user" && incoming.src !== "user" && !sameSong(cur, incoming);
+  }
+
   /** Another device's value arrived. Keeps whichever pickSong prefers;
    *  returns true when the stored value changed (caller rerenders). */
   applyRemote(yt: string, wire: unknown): boolean {

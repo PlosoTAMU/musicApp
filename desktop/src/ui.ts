@@ -42,7 +42,10 @@ const replicator = new Replicator(db);
 const songStore = new SongStore();
 replicator.onDownloaded = info => songStore.learn(info);
 replicator.songFor = yt => songStore.wireFor(yt);
-replicator.onRemoteSong = (yt, wire) => { if (songStore.applyRemote(yt, wire)) renderLibrary(); };
+replicator.onRemoteSong = (yt, wire) => {
+  if (songStore.applyRemote(yt, wire)) renderLibrary();
+  else if (songStore.shouldHeal(yt, wire)) void replicator.pushSong(yt);
+};
 songStore.onLocalChange = yt => { void replicator.pushSong(yt); };
 const lyricsStore = new LyricsStore(db);
 const beatFeed = new BeatFeed();

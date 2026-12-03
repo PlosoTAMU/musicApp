@@ -221,9 +221,30 @@ final class StatsStore: ObservableObject {
             let user = Firestore.firestore().collection("users").document(uid)
             guard let plays = try? await user.collection("plays").getDocuments(source: .server),
                   let recaps = try? await user.collection("recaps").getDocuments(source: .server) else { return false }
+            let cut = ServerClock.shared.nowMs
             PlayHistory.shared.clearLocal()
-            PlayHistory.shared.saveSettings(["historyClearedAt": ServerClock.shared.nowMs])
-            for d in plays.documents + recaps.documents { try? await d.reference.delete() }
+            PlayHistory.shared.saveSettings(["historyClearedAt": cut])
+            for d in recaps.documents { try? await d.reference.delete() }
+            // Per doc, in a transaction: drop only segments from before the
+            // cut. A plain delete could land late (connection lost mid-way)
+            // and erase plays another device made after it; a transaction
+            // never runs offline, and re-reads if an upload races it.
+            let db = Firestore.firestore()
+            for d in plays.documents {
+                let ref = d.reference
+                _ = try? await db.txn { tx -> Bool in
+                    let snap = try tx.getDocument(ref)
+                    guard let data = snap.data() else { return true }
+                    let e = data["e"] as? [String: Any] ?? [:]
+                    let keep = e.filter { (PlayLog.segment($0.value)?.t ?? 0) >= cut }
+                    if keep.isEmpty { tx.deleteDocument(ref); return true }
+                    let b = keep.reduce(0) { $0 + PlayHistory.byteEstimate($1.key, $1.value as? [String: Any] ?? [:]) }
+                    var out: [String: Any] = ["e": keep, "n": keep.count, "b": b]
+                    if let x = data["x"] { out["x"] = x }
+                    tx.setData(out, forDocument: ref)
+                    return true
+                }
+            }
         } else {
             PlayHistory.shared.clearLocal()
         }

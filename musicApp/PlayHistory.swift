@@ -100,8 +100,19 @@ final class PlayHistory {
 
     private func write(_ op: JournalOp) {
         append(op.line)
-        if case .close(let seg) = op { queue.append(seg); pump() }
+        if case .close(let seg) = op {
+            // Remember which home this play belongs to: after "Forget home"
+            // and joining another, it must not upload there. Plays made while
+            // signed out carry no home and go to the next one.
+            if !uid.isEmpty { homeOf[seg.id] = uid; saveHomes() }
+            queue.append(seg); pump()
+        }
     }
+
+    private static let homesKey = "pulsor.history.homeOf.v1"
+    private lazy var homeOf: [String: String] =
+        UserDefaults.standard.dictionary(forKey: Self.homesKey) as? [String: String] ?? [:]
+    private func saveHomes() { UserDefaults.standard.set(homeOf, forKey: Self.homesKey) }
 
     /// Lines currently in the journal (tests, export).
     func journalLines() -> [String] {
@@ -159,8 +170,11 @@ final class PlayHistory {
             guard ok else { return }
             if let i = self.queue.firstIndex(where: { $0.id == seg.id }) { self.queue.remove(at: i) }
             self.append(JournalOp.sent(seg.id).line)
+            if self.homeOf.removeValue(forKey: seg.id) != nil { self.saveHomes() }
             self.pump()
         }
+        // Made in another home (since forgotten): never upload it here.
+        if let home = homeOf[seg.id], home != uid { finish(true); return }
         // Written before "Delete history" on another device: drop it.
         if seg.t < settings.clearedAt { finish(true); return }
         upload(seg, done: finish)
@@ -264,6 +278,7 @@ final class PlayHistory {
     func clearLocal() {
         logger.stop()
         queue = []
+        homeOf = [:]; saveHomes()
         try? "".write(to: file, atomically: true, encoding: .utf8)
         bytes = 0
     }

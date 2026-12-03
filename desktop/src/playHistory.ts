@@ -11,6 +11,7 @@ import { DEVICE_ID } from "./protocol";
 import { serverClock } from "./serverClock";
 
 const SETTINGS_KEY = "pulsor.history.settings.v1";
+const HOMES_KEY = "pulsor.history.homeOf.v1";
 const COMPACT_BYTES = 1_000_000;
 
 export interface HistorySettings { history: boolean; fxLog: boolean; recapTz: string | null; clearedAt: number }
@@ -83,8 +84,19 @@ export class PlayHistory {
 
   private write(op: JournalOp) {
     this.append(JSON.stringify(op));
-    if (op.op === "close") { this.queue.push(op.seg); void this.pump(); }
+    if (op.op === "close") {
+      // Remember which home this play belongs to: after "Forget home" and
+      // joining another, it must not upload there. Plays made while signed out
+      // carry no home and go to the next one.
+      if (this.uid) { this.homeOf[segId(op.seg)] = this.uid; this.saveHomes(); }
+      this.queue.push(op.seg); void this.pump();
+    }
   }
+
+  private homeOf: Record<string, string> = (() => {
+    try { return JSON.parse(localStorage.getItem(HOMES_KEY) ?? "{}"); } catch { return {}; }
+  })();
+  private saveHomes() { localStorage.setItem(HOMES_KEY, JSON.stringify(this.homeOf)); }
 
   /** Signed in: start uploading and follow the history settings. */
   attach(uid: string) {
@@ -127,8 +139,11 @@ export class PlayHistory {
     try {
       while (this.queue.length && this.uid) {
         const seg = this.queue[0];
-        // Written before "Delete history" on another device: drop it.
-        if (seg.t >= this.settings.clearedAt) await this.upload(seg);
+        const home = this.homeOf[segId(seg)];
+        // Written before "Delete history" on another device, or made in
+        // another home (since forgotten): drop it.
+        if (seg.t >= this.settings.clearedAt && (!home || home === this.uid)) await this.upload(seg);
+        if (home) { delete this.homeOf[segId(seg)]; this.saveHomes(); }
         // By id: clearLocal() may have emptied the queue during the await.
         const i = this.queue.findIndex(q => segId(q) === segId(seg));
         if (i >= 0) this.queue.splice(i, 1);
@@ -188,6 +203,7 @@ export class PlayHistory {
   clearLocal() {
     this.logger.stop();
     this.queue = [];
+    this.homeOf = {}; this.saveHomes();
     if (this.file) { fs.writeFileSync(this.file, ""); this.bytes = 0; }
   }
 
