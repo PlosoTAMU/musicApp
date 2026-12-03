@@ -154,13 +154,22 @@ final class PlayHistory {
                 self.logger.fxLogChanged()
                 // Only a server-confirmed snapshot: a cached one may predate a
                 // "Delete history" made on another device.
-                if let snap, !snap.metadata.isFromCache { self.settingsReady = true }
+                if let snap, !snap.metadata.isFromCache {
+                    if !self.settingsReady { self.settleRemovals() }
+                    self.settingsReady = true
+                }
                 self.pump()
             }
     }
 
     private var settingsReady = false
     private var dropAfterUpload: Set<String> = []
+    /// Removed while uploading, kept across launches until the doc is
+    /// tombstoned or shown never to have received it: [segment id: "uid|month"].
+    private static let removalsKey = "pulsor.history.removals.v1"
+    private var removals: [String: String] =
+        UserDefaults.standard.dictionary(forKey: Self.removalsKey) as? [String: String] ?? [:]
+    private func saveRemovals() { UserDefaults.standard.set(removals, forKey: Self.removalsKey) }
     /// Plays doc each segment uploaded to (this run, this home): Song Stats
     /// can then remove a play it still shows from the pending queue.
     private var uploadedTo: [String: String] = [:]
@@ -218,7 +227,9 @@ final class PlayHistory {
                 self.uploadedTo[seg.id] = ref.documentID
                 // Removed (Song Stats) while it was uploading: tombstone it now.
                 if self.dropAfterUpload.remove(seg.id) != nil {
-                    ref.updateData(["e.\(seg.id)": FieldValue.delete(), "x.\(seg.id)": true])
+                    ref.updateData(["e.\(seg.id)": FieldValue.delete(), "x.\(seg.id)": true]) { [weak self] err in
+                        if err == nil { self?.removals.removeValue(forKey: seg.id); self?.saveRemovals() }
+                    }
                 }
             }
             done(err == nil)
@@ -289,11 +300,41 @@ final class PlayHistory {
     func removePending(ids: Set<String>) {
         // The one uploading right now can't be pulled back: tombstone it as
         // soon as its write lands.
-        if uploading, let first = queue.first, ids.contains(first.id) { dropAfterUpload.insert(first.id) }
+        if uploading, let first = queue.first, ids.contains(first.id) {
+            dropAfterUpload.insert(first.id)
+            // Survives a relaunch before the write is acknowledged: the journal
+            // marks it sent (never re-queued) and settleRemovals finishes it.
+            removals[first.id] = "\(uid)|\(PlayLog.monthKey(first.t))"; saveRemovals()
+            append(JournalOp.sent(first.id).line)
+        }
         let gone = queue.filter { ids.contains($0.id) && !dropAfterUpload.contains($0.id) }
         guard !gone.isEmpty else { return }
         queue.removeAll { s in gone.contains { $0.id == s.id } }
         for s in gone { append(JournalOp.sent(s.id).line) }
+    }
+
+    /// Removals left from a run that ended mid-upload: tombstone the segment
+    /// where it landed, or forget it if it never did (a transaction write
+    /// either committed or is gone). Server reads; kept for later on error.
+    private func settleRemovals() {
+        let home = uid
+        for (id, tag) in removals {
+            let parts = tag.split(separator: "|", maxSplits: 1).map(String.init)
+            guard parts.count == 2, parts[0] == home, !dropAfterUpload.contains(id) else { continue }
+            let col = Firestore.firestore().collection("users").document(home).collection("plays")
+            Task { @MainActor [weak self] in
+                for part in 0..<20 {
+                    guard let snap = try? await col.document(PlayLog.docId(month: parts[1], part: part)).getDocument(source: .server)
+                    else { return }   // offline: next attach
+                    guard snap.exists else { break }
+                    if (snap.data()?["e"] as? [String: Any])?[id] != nil {
+                        guard (try? await snap.reference.updateData(["e.\(id)": FieldValue.delete(), "x.\(id)": true])) != nil else { return }
+                        break
+                    }
+                }
+                self?.removals.removeValue(forKey: id); self?.saveRemovals()
+            }
+        }
     }
 
     /// Delete history's cut, already written to `home`'s settings: apply it

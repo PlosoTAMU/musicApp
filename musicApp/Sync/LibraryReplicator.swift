@@ -47,6 +47,7 @@ final class LibraryReplicator {
     private var tombstonedWhileFetching: Set<String> = []  // deleted elsewhere mid-download
     private var droppedYTs: Set<String> = []        // such fetches, landed and being removed
     private var landedYTs: Set<String> = []         // yt ids with a local record (pending deletion too)
+    private var latestDownloads: [Download] = []    // the library as of now (no debounce)
     private var downFails: [String: Int] = [:]         // yt id → attempts
     private var processedFailures: Set<UUID> = []
     private var localNames: Set<String> = []            // normalized names, for hasLocally()
@@ -105,6 +106,7 @@ final class LibraryReplicator {
         downloads
             .sink { [weak self] list in
                 guard let self else { return }
+                self.latestDownloads = list
                 self.localNames = Set(list.map { Self.normalize($0.name) })
                 self.landedYTs = Set(list.compactMap(\.videoID))
                 self.retireTombstonedFetches()
@@ -319,7 +321,9 @@ final class LibraryReplicator {
         pumpDownloads()
         // The initial snapshot is in: the upload backlog can now dedupe
         // against real cloud state instead of an empty map.
-        if firstSnapshot { pumpUploads() }
+        // The library may have settled before sign-in (when enqueueMissing
+        // had no home to fill): queue it now.
+        if firstSnapshot { enqueueMissing(latestDownloads) }
     }
 
     private func hasLocally(_ m: TrackMeta) -> Bool {
@@ -393,14 +397,18 @@ final class LibraryReplicator {
     private func retireTombstonedFetches() {
         for yt in tombstonedWhileFetching where landedYTs.contains(yt) {
             tombstonedWhileFetching.remove(yt)
+            // Revived meanwhile: keep it (the landed-slot release frees it).
+            guard metaByYt[yt] == nil else { continue }
             downloadingYT.remove(yt)
-            guard metaByYt[yt] == nil else { continue }   // revived meanwhile: keep it
             droppedYTs.insert(yt)
             // Next turn (this runs inside the downloads publisher), checked
-            // again: a revival can arrive in between.
+            // again, in the same home: a revival, or leaving the home (which
+            // empties metaByYt), can come in between.
+            let home = uid
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                if self.metaByYt[yt] == nil { self.applyDeletion(yt) } else { self.droppedYTs.remove(yt) }
+                if self.uid == home, self.snapshotReady, self.metaByYt[yt] == nil { self.applyDeletion(yt) }
+                else { self.droppedYTs.remove(yt) }
                 self.pumpDownloads()
             }
         }
@@ -420,6 +428,9 @@ final class LibraryReplicator {
         }
     }
 
+    /// On the main actor, like handleSnapshot: it reads the meta indexes
+    /// that a snapshot rebuilds.
+    @MainActor
     private func upload(_ d: Download) async {
         guard !uid.isEmpty else { return }
         let id = d.id.uuidString
@@ -438,6 +449,10 @@ final class LibraryReplicator {
             return metaByNormName[name]
         }()
         if let docId = matchDocId, let m = meta[docId] {
+            // Queued before a deletion (another device's, applied here since):
+            // the record is gone, so this is not a manual re-download.
+            let stillHere = latestDownloads.contains { $0.id == d.id && !$0.pendingDeletion }
+            if m.deleted, !stillHere { return }
             if m.deleted {
                 let ref = db.collection("users").document(uid)
                     .collection("library").document(docId)
@@ -448,7 +463,7 @@ final class LibraryReplicator {
                 // Already in the cloud (a synced download landing, say): take
                 // its name, crop and song now. A correction made elsewhere
                 // before this device fetched the file isn't sent again.
-                await MainActor.run { applyMeta(yt, live) }
+                applyMeta(yt, live)
             }
             markUploaded(id)
             return

@@ -1298,17 +1298,11 @@ class DownloadManager: ObservableObject {
                     thumbnailFilename = URL(fileURLWithPath: thumbPath).lastPathComponent
                 }
                 
-                finalDownload = Download(
-                    id: download.id,
-                    name: download.name,
-                    url: targetURL,
-                    thumbnailPath: thumbnailFilename,
-                    videoID: download.videoID,
-                    source: download.source,
-                    originalURL: download.originalURL,
-                    cropStartTime: download.cropStartTime,
-                    cropEndTime: download.cropEndTime
-                )
+                // A copy, not Download(...): init drops songMeta, spotifyTitle,
+                // youtubeSearchQuery and youtubeURL.
+                finalDownload = download
+                finalDownload.url = targetURL
+                finalDownload.thumbnailPath = thumbnailFilename
             } catch {
                 print("❌ [DownloadManager] Failed to move file: \(error)")
                 finalDownload = download
@@ -1316,17 +1310,8 @@ class DownloadManager: ObservableObject {
         } else {
             if let thumbPath = download.thumbnailPath {
                 let thumbnailFilename = URL(fileURLWithPath: thumbPath).lastPathComponent
-                finalDownload = Download(
-                    id: download.id,
-                    name: download.name,
-                    url: download.url,
-                    thumbnailPath: thumbnailFilename,
-                    videoID: download.videoID,
-                    source: download.source,
-                    originalURL: download.originalURL,
-                    cropStartTime: download.cropStartTime,
-                    cropEndTime: download.cropEndTime
-                )
+                finalDownload = download   // a copy: keeps songMeta and the rest
+                finalDownload.thumbnailPath = thumbnailFilename
             }
         }
         

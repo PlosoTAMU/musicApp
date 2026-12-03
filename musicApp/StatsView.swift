@@ -10,10 +10,12 @@ struct StatsTabView: View {
     @State private var rewind: RewindPick?
     @State private var songSheet: SongKey?
     @State private var showHistory = false
-    @State private var showCheck = false
+    /// Check artists sheet; the label rides along with the presentation
+    /// (a separate @State read in a sheet(isPresented:) closure can be stale
+    /// on first presentation: the gate sheet showed plain "Done").
+    @State private var check: CheckPresentation?
     /// Set when Check artists opens as a gate (spec §1.6): runs on dismiss.
     @State private var afterCheck: (() -> Void)?
-    @State private var gateLabel: String?
     @State private var showAllSongs = false
     @State private var path: [Detail] = []
 
@@ -67,8 +69,8 @@ struct StatsTabView: View {
             switch a {
             case "song": songSheet = store.stats?.topSongs.first.map { SongKey(k: $0.k) }
             case "history": showHistory = true
-            case "check": showCheck = true
-            case "check-gate": gateLabel = "Continue to Rewind"; afterCheck = {}; showCheck = true
+            case "check": check = CheckPresentation(label: nil)
+            case "check-gate": afterCheck = {}; check = CheckPresentation(label: "Continue to Rewind")
             case "sound": path = [.sound]
             case "effects": path = [.effects]
             case let a? where a.hasPrefix("rewind:"):
@@ -87,16 +89,16 @@ struct StatsTabView: View {
         }
         .sheet(item: $songSheet) { s in SongStatsSheet(store: store, k: s.k) }
         .sheet(isPresented: $showHistory) { HistorySettingsSheet(store: store) }
-        .sheet(isPresented: $showCheck, onDismiss: {
+        .sheet(item: $check, onDismiss: {
             let next = afterCheck
-            afterCheck = nil; gateLabel = nil
+            afterCheck = nil
             next?()
-        }) {
-            CheckArtistsSheet(store: store, continueLabel: gateLabel)
+        }) { c in
+            CheckArtistsSheet(store: store, continueLabel: c.label)
         }
         // Before the month view (spec §1.6), once per month per day.
         .onChange(of: store.loading) { busy in
-            guard !busy, store.stats != nil, !showCheck, rewind == nil else { return }
+            guard !busy, store.stats != nil, check == nil, rewind == nil else { return }
             gate(StatsTabView.periodID(store.year, store.month), label: "Continue") {}
         }
         .sheet(isPresented: $showAllSongs) { AllSongsSheet(store: store) { songSheet = SongKey(k: $0) } }
@@ -116,9 +118,8 @@ struct StatsTabView: View {
         guard shown[period] != today else { then(); return }
         shown[period] = today
         UserDefaults.standard.set(shown, forKey: key)
-        gateLabel = label
         afterCheck = then
-        showCheck = true
+        check = CheckPresentation(label: label)
     }
 
     private static let dayFormatter: DateFormatter = {
@@ -142,7 +143,7 @@ struct StatsTabView: View {
             Spacer()
             Menu {
                 Button("Listening history") { showHistory = true }
-                Button("Check artists") { showCheck = true }
+                Button("Check artists") { check = CheckPresentation(label: nil) }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold))
                     .foregroundColor(Theme.bone).frame(width: 40, height: 40)
@@ -755,6 +756,11 @@ struct HistorySettingsSheet: View {
             exportURL = url
         }
     }
+}
+
+struct CheckPresentation: Identifiable {
+    let id = UUID()
+    let label: String?   // gate mode: the primary button's label
 }
 
 struct CheckArtistsSheet: View {
