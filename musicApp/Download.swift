@@ -135,3 +135,21 @@ struct FailedDownload: Identifiable {
     let error: String
     let timestamp: Date
 }
+/// One answer for "what is this song called, and by whom" on every player
+/// surface (mini player, Now Playing, Up Next, queue, lock screen, lyrics).
+/// ContentView wires `provider` to DownloadManager — the same pattern as
+/// `TrackRef.ytIDProvider`. Tracks with no library record (imported files)
+/// fall back to their own name and no artist.
+enum SongDisplay {
+    static var provider: ((UUID) -> Download?)?
+
+    static func title(_ id: UUID?, fallback: String) -> String {
+        guard let id, let d = provider?(id) else { return fallback }
+        return d.displayTitle
+    }
+
+    static func artist(_ id: UUID?) -> String? {
+        guard let id else { return nil }
+        return provider?(id)?.displayArtist
+    }
+}

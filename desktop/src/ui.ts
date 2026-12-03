@@ -20,7 +20,7 @@ import { BeatFeed } from "./beat";
 import { drawEdgeVisualizer, sampleArtColors } from "./visualizer";
 import { AudioGraph } from "./audioGraph";
 import { downloadTrack, resolvePlaylist, downloadPlaylistItem } from "./download";
-import { SongStore } from "./songStore";
+import { SongStore, provenanceText, confidenceText } from "./songStore";
 import { PlaylistSync, CloudPlaylist } from "./playlists";
 import { SettingsSync } from "./settingsSync";
 import { extractYtId, parsePlaylistURL, PlaylistLink } from "./urls";
@@ -36,6 +36,9 @@ const engine = new SyncEngine(db, coord);
 const replicator = new Replicator(db);
 const songStore = new SongStore();
 replicator.onDownloaded = info => songStore.learn(info);
+replicator.songFor = yt => songStore.wireFor(yt);
+replicator.onRemoteSong = (yt, wire) => { if (songStore.applyRemote(yt, wire)) renderLibrary(); };
+songStore.onLocalChange = yt => { void replicator.pushSong(yt); };
 const lyricsStore = new LyricsStore(db);
 const beatFeed = new BeatFeed();
 const graph = new AudioGraph();
@@ -1237,7 +1240,13 @@ function renderNow() {
   // Following another device: prefer this library's name for the track — a
   // rename (here or synced in) shows at once, before the owner republishes.
   const shownName = cur && (localAudio() ? cur.name : (resolve(cur, engine.library)?.name ?? cur.name));
-  const titleText = shownName ?? (idle ? "Pick a song →" : "Nothing playing");
+  const songYt = cur ? (resolve(cur, engine.library)?.yt ?? cur.yt) : undefined;
+  const song = cur ? songStore.display(songYt, shownName ?? cur.name) : null;
+  const titleText = song?.title ?? (idle ? "Pick a song →" : "Nothing playing");
+  const artistEl = $("track-artist");
+  const artistText = song?.artist ?? "";
+  if (artistEl.textContent !== artistText) artistEl.textContent = artistText;
+  artistEl.hidden = !artistText;
   const titleEl = $("track-title"), titleInner = $("track-title-text");
   if (titleInner.textContent !== titleText) {
     titleInner.textContent = titleText;
@@ -1394,14 +1403,23 @@ function showMenu(x: number, y: number, items: MenuItem[]) {
 function showInfoPop(x: number, y: number, t: LocalTrack) {
   closePop();
   const crop = t.yt ? replicator.cropFor(t.yt) : {};
+  const song = songStore.get(t.yt);
+  const shown = songStore.display(t.yt, t.name);
   const rows: [string, string][] = [
-    ["Title", t.name],
+    ["Title", shown.title],
+    ["Artist", song ? (song.artists.join(", ") || "Unknown") : "Not checked yet"],
+  ];
+  if (song?.feat.length) rows.push(["Featuring", song.feat.join(", ")]);
+  if (song?.version) rows.push(["Version", song.version]);
+  if (song) rows.push(["Artist from", provenanceText(song)], ["Confidence", confidenceText(song.score)]);
+  rows.push(
+    ["Video title", t.name],
     ["Source", t.yt ? "YouTube" : "Local file"],
     ["Folder", t.folder || "—"],
     ["Video ID", t.yt ?? "—"],
     ["File", path.basename(t.path)],
     ["Path", t.path],
-  ];
+  );
   if (crop.startMs != null || crop.endMs != null)
     rows.push(["Crop", `${((crop.startMs ?? 0) / 1000).toFixed(2)}s – ${
       crop.endMs != null ? (crop.endMs / 1000).toFixed(2) + "s" : "end"}`]);
@@ -1409,7 +1427,50 @@ function showInfoPop(x: number, y: number, t: LocalTrack) {
   pop.className = "info-pop";
   pop.innerHTML = `<h4>Song info</h4><dl>${
     rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join("")}</dl>`;
+  if (t.yt) {
+    const edit = document.createElement("button");
+    edit.className = "pill"; edit.textContent = "Edit title and artist…";
+    edit.onclick = () => showSongEdit(t);
+    pop.appendChild(edit);
+  }
   placePop(pop, x, y);
+}
+
+/** Edit title / artists / featured / version — twin of iOS SongEditSheet.
+ *  Saving makes it the song's answer everywhere (src "user", synced). */
+function showSongEdit(t: LocalTrack) {
+  if (!t.yt) return;
+  const yt = t.yt;
+  closePop();
+  const s = songStore.get(yt);
+  const shown = songStore.display(yt, t.name);
+  const overlay = document.createElement("div");
+  overlay.className = "modal-overlay";
+  const field = (cls: string, label: string, value: string) =>
+    `<label class="modal-label">${label}<input class="modal-input ${cls}" type="text" value="${escapeHtml(value)}" /></label>`;
+  overlay.innerHTML = `<div class="modal-card"><h4>Edit song</h4>` +
+    field("f-title", "Title", s?.title ?? shown.title) +
+    field("f-artists", "Artists (separate with commas)", s?.artists.join(", ") ?? "") +
+    field("f-feat", "Featuring (optional)", s?.feat.join(", ") ?? "") +
+    field("f-version", "Version (optional)", s?.version ?? "") +
+    `<p class="modal-note">Video title: ${escapeHtml(t.name)}</p>` +
+    `<div class="modal-actions"><button class="link modal-cancel">Cancel</button>` +
+    `<button class="pill modal-ok">Save</button></div></div>`;
+  document.body.appendChild(overlay);
+  const val = (c: string) => (overlay.querySelector("." + c) as HTMLInputElement).value.trim();
+  const list = (v: string) => v.split(",").map(x => x.trim()).filter(Boolean);
+  const close = () => overlay.remove();
+  const ok = () => {
+    if (!val("f-title")) return;
+    songStore.setUser(yt, { title: val("f-title"), artists: list(val("f-artists")),
+      feat: list(val("f-feat")), version: val("f-version") || null });
+    close(); renderLibrary(); renderNow();
+  };
+  (overlay.querySelector(".modal-ok") as HTMLButtonElement).onclick = ok;
+  (overlay.querySelector(".modal-cancel") as HTMLButtonElement).onclick = close;
+  overlay.onmousedown = e => { if (e.target === overlay) close(); };
+  overlay.onkeydown = e => { if (e.key === "Enter") ok(); if (e.key === "Escape") close(); };
+  (overlay.querySelector(".f-title") as HTMLInputElement).focus();
 }
 
 /** Confirm modal — Electron has no window.confirm(). */
@@ -1536,7 +1597,7 @@ function showSelectSongs(playlistId: string) {
       row.appendChild(check);
       row.appendChild(thumbEl(x.yt));
       const name = document.createElement("span");
-      name.className = "title"; name.textContent = x.name;
+      name.className = "title"; name.textContent = songStore.display(x.yt, x.name).title;
       row.appendChild(name);
       if (inPl) {
         const c = document.createElement("span");
@@ -1920,7 +1981,7 @@ function renderPlaylists() {
         if (arr !== open.tracks) void playlistSync.reorder(open.id, arr);
       };
       li.appendChild(thumbEl(tr.yt));
-      li.appendChild(titleSpan(tr.name));
+      li.appendChild(titleSpan(songStore.display(tr.yt, tr.name).title));
       if (!local) li.appendChild(chipSpan("not here yet"));
       // Clicking the playing track's row toggles pause/resume (iOS handleTap);
       // any other row plays that track.
@@ -2012,7 +2073,7 @@ function renderLibrary() {
       const li = document.createElement("li");
       li.className = "previous";
       li.appendChild(thumbEl(t.yt));
-      li.appendChild(titleSpan(t.name));
+      li.appendChild(titleSpan(songStore.display(t.yt, t.name).title));
       li.onclick = rowClick(() => run(() => engine.playFromHistory(t)));
       li.oncontextmenu = e => { e.preventDefault(); trackMenu(e.clientX, e.clientY, t); };
       queueEl.appendChild(li);
@@ -2056,7 +2117,7 @@ function renderLibrary() {
     };
     li.appendChild(thumbEl(ref.yt));
     const t = document.createElement("span");
-    t.className = "title"; t.textContent = ref.name;
+    t.className = "title"; t.textContent = songStore.display(ref.yt, ref.name).title;
     li.appendChild(t);
     // A resolvable queued track plays on click (drops out of the queue) —
     // unless it IS the playing track (a duplicate), then click toggles. It also
@@ -2172,6 +2233,35 @@ if (process.env.PULSOR_SHOT) {
     if (coord.role === "none") coord.role = "follower";
     renderLibrary();
     $("library-list").querySelector("li")?.classList.add("playing");
+  };
+  // Song-guess stage: a library of real YouTube titles, guessed through the
+  // real SongStore (live LRCLIB), then the requested view (library, info,
+  // edit). PULSOR_SHOT=songs, PULSOR_SONG_VIEW=library|info|edit.
+  (window as unknown as { __pulsorSongStage?: (items: { yt: string; title: string; channel: string | null }[],
+      view: string) => Promise<string> }).__pulsorSongStage = async (items, view) => {
+    engine.library = items.map((x, i) => ({ id: `STAGE-${i}`, name: x.title, folder: "Downloads", yt: x.yt, path: "" }));
+    await Promise.all(items.map(x => songStore.learn({ id: x.yt, title: x.title, channel: x.channel })));
+    coord.attachDemo();
+    engine.player.current = engine.library[0];
+    renderAll();
+    $("library-list").querySelectorAll("li")[0]?.classList.add("playing");
+    if (view === "info" || view === "edit") {
+      const t = engine.library[0];
+      showInfoPop(560, 140, t);
+      if (view === "edit") showSongEdit(t);
+    }
+    if (view === "save") {
+      // Drive the real dialog: type a correction, press Save.
+      const t = engine.library[1];
+      showSongEdit(t);
+      const set = (c: string, v: string) => { (document.querySelector("." + c) as HTMLInputElement).value = v; };
+      set("f-title", "ÁCIDO III"); set("f-artists", "UdieNnx"); set("f-version", "Super Slowed");
+      (document.querySelector(".modal-ok") as HTMLButtonElement).click();
+    }
+    const a = $("track-artist");
+    return `artist: ${a.outerHTML} display=${getComputedStyle(a).display} h=${a.getBoundingClientRect().height}\n` +
+      items.map(x => { const d = songStore.display(x.yt, x.title), m = songStore.get(x.yt);
+      return `${x.title} => ${d.title} / ${d.artist || "-"} [${m?.src} ${m?.score}]`; }).join("\n");
   };
   // Drone probe: real library, real graph, output muted AFTER the analyser.
   // Forces song endings and reports audio-clock stalls (render thread not

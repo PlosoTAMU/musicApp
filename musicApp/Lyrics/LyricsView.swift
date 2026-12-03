@@ -49,7 +49,7 @@ struct LyricsView: View {
     @ViewBuilder
     private var header: some View {
         VStack(spacing: 2) {
-            Text(audioPlayer.currentTrack?.name ?? "")
+            Text(audioPlayer.currentTrack.map { SongDisplay.title($0.id, fallback: $0.name) } ?? "")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(Theme.bone)
                 .lineLimit(1)

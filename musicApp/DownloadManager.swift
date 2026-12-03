@@ -115,16 +115,50 @@ class DownloadManager: ObservableObject {
         }
     }
 
+    /// The user's own title/artists from the Song Info editor: score 100,
+    /// never replaced by a guess, synced to the other devices.
+    func setUserSongMeta(id: UUID, title: String, artists: [String], feat: [String], version: String?) {
+        guard let i = downloads.firstIndex(where: { $0.id == id }) else { return }
+        let prev = downloads[i].songMeta
+        let clean: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let v = version.map(clean)
+        downloads[i].songMeta = SongMeta(
+            title: clean(title).isEmpty ? downloads[i].displayTitle : clean(title),
+            artists: artists.map(clean).filter { !$0.isEmpty },
+            feat: feat.map(clean).filter { !$0.isEmpty },
+            version: (v?.isEmpty ?? true) ? nil : v,
+            src: .user, score: 100,
+            ytTitle: prev?.ytTitle ?? downloads[i].name, channel: prev?.channel, lrclib: prev?.lrclib)
+        saveDownloads()
+        notifyChange()
+        trackMetaChanged.send(downloads[i])
+    }
+
     @MainActor
     private func applySongMeta(_ batch: [UUID: SongMeta]) {
         guard !batch.isEmpty else { return }
         var next = downloads
+        var changed: [Download] = []
         for i in next.indices {
-            guard let m = batch[next[i].id], next[i].songMeta?.src != .user else { continue }
+            guard let m = batch[next[i].id] else { continue }
+            if let cur = next[i].songMeta {
+                // Never over a user edit; otherwise the usual merge rule (a
+                // synced value from another device may already be better).
+                guard cur.src != .user, SongMeta.pick(local: cur, incoming: m) == .incoming else {
+                    // Keeping the synced value: still record the LRCLIB
+                    // result, so needsSongMeta stops asking every launch.
+                    if cur.lrclib == nil, let check = m.lrclib { next[i].songMeta?.lrclib = check }
+                    continue
+                }
+            }
+            let differs = !m.sameValue(as: next[i].songMeta)
             next[i].songMeta = m
+            if differs { changed.append(next[i]) }
         }
         downloads = next
         saveDownloads()
+        // Share the guesses with the other devices (library doc `song`).
+        changed.forEach { trackMetaChanged.send($0) }
     }
     
     // Neutralize song names by removing formatting characters
@@ -1403,8 +1437,21 @@ class DownloadManager: ObservableObject {
 
     /// Remote rename/crop/folder — applies without re-publishing (fromSync).
     func applyRemoteMeta(videoID: String, name: String, folder: String,
-                         cropStartMs: Int?, cropEndMs: Int?) {
+                         cropStartMs: Int?, cropEndMs: Int?, song: SongMeta? = nil) {
         guard let download = downloads.first(where: { $0.videoID == videoID }) else { return }
+        // Song metadata from another device: keep whichever value
+        // SongMeta.pick prefers. Not re-broadcast (no trackMetaChanged).
+        if let song, let i = downloads.firstIndex(where: { $0.videoID == videoID }),
+           SongMeta.pick(local: downloads[i].songMeta, incoming: song) == .incoming,
+           !song.sameValue(as: downloads[i].songMeta) {
+            var merged = song
+            merged.ytTitle = song.ytTitle ?? downloads[i].songMeta?.ytTitle
+            merged.channel = song.channel ?? downloads[i].songMeta?.channel
+            merged.lrclib = downloads[i].songMeta?.lrclib
+            downloads[i].songMeta = merged
+            saveDownloads()
+            notifyChange()
+        }
         if download.name != name {
             renameDownload(download, newName: name, fromSync: true)
         }

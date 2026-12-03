@@ -142,6 +142,17 @@ app.whenReady().then(() => {
         })()`);
         await new Promise(r => setTimeout(r, 400));
       }
+      if (process.env.PULSOR_SHOT === "songs") {
+        const items = JSON.parse(require("fs").readFileSync(process.env.PULSOR_SONG_ITEMS, "utf8"));
+        const res = await win.webContents.executeJavaScript(`(() => {
+          document.getElementById("setup").hidden = true;
+          document.getElementById("main").hidden = false;
+          return window.__pulsorSongStage(${JSON.stringify(items)}, ${JSON.stringify(process.env.PULSOR_SONG_VIEW || "library")})
+            .catch(e => 'ERROR ' + (e && e.stack || e));
+        })()`);
+        require("fs").writeFileSync((process.env.PULSOR_SHOT_OUT || "shot.png") + ".txt", String(res));
+        await new Promise(r => setTimeout(r, 1500));
+      }
       if (process.env.PULSOR_SHOT === "drone") {
         const res = await win.webContents.executeJavaScript(
           `window.__pulsorDroneProbe(${JSON.stringify(process.env.PULSOR_PROBE_DIR || "")}, ${Number(process.env.PULSOR_PROBE_N) || 10}).catch(e => 'ERROR ' + (e && e.stack || e))`);

@@ -130,6 +130,46 @@ import { SongStore } from "../src/songStore";
     await off2.backfill([{ yt: "ddddddddddd", name: "Adele - Skyfall" }], () => {}, 0);
     check("offline guess kept, marked for retry", off2.get("ddddddddddd")?.artists[0] === "Adele" && off2.needs("ddddddddddd", "Adele - Skyfall"));
     check("no retry loop in same run", (await off2.backfill([{ yt: "ddddddddddd", name: "Adele - Skyfall" }], () => {}, 0)) === 0);
+    // Cloud sync: local changes notify, remote values merge by pickSong.
+    const pushed: string[] = [];
+    const sy = new SongStore({ getItem: () => null, setItem: () => {} }, fakeFetch);
+    sy.onLocalChange = yt => pushed.push(yt);
+    await sy.learn({ id: "eeeeeeeeeee", title: "Adele - Skyfall (Lyrics)", channel: "7clouds" });
+    check("learn notifies", pushed.join() === "eeeeeeeeeee");
+    check("wire present", sy.wireFor("eeeeeeeeeee")?.t === "Skyfall");
+    check("lower remote ignored", !sy.applyRemote("eeeeeeeeeee", { t: "Adele", a: ["Skyfall"], src: "parse", s: 45 }));
+    check("remote user edit wins", sy.applyRemote("eeeeeeeeeee", { t: "Skyfall (007)", a: ["Adele"], src: "user", s: 100 })
+      && sy.display("eeeeeeeeeee", "x").title === "Skyfall (007)");
+    check("remote apply does not echo", pushed.length === 1);
+    await sy.learn({ id: "eeeeeeeeeee", title: "Adele - Skyfall (Lyrics)", channel: "7clouds" });
+    check("guess never replaces synced user edit", sy.get("eeeeeeeeeee")?.title === "Skyfall (007)" && pushed.length === 1);
+    check("unknown remote stored", sy.applyRemote("fffffffffff", { t: "Halo", a: ["Beyoncé"], src: "parse", s: 90 })
+      && sy.get("fffffffffff")?.artists[0] === "Beyoncé");
+    await sy.learn({ id: "fffffffffff", title: "Beyonce - Halo", channel: null });
+    check("weaker local guess keeps synced value", sy.get("fffffffffff")?.title === "Halo" && pushed.length === 1);
+    check("synced value still records LRCLIB", !!sy.get("fffffffffff")?.lrclib && !sy.needs("fffffffffff", "Beyonce - Halo"));
+    sy.setUser("fffffffffff", { title: "Halo", artists: ["Beyoncé"] });
+    check("user edit notifies", pushed.length === 2);
     console.log(`songStore: ok (${n} checks)`);
   })());
+}
+
+// ── Wire format + merge rule (twin: SongMetaTests.testWire) ─────────────
+import { songToWire, songFromWire, pickSong, sameSong } from "../src/songMeta";
+{
+  const m = resolveSong({ ytTitle: "Clean Bandit - Rockabye (feat. Sean Paul & Anne-Marie) [Official Video]", channel: "Clean Bandit" });
+  const w = songToWire({ ...m, ytTitle: "Clean Bandit - Rockabye (feat. Sean Paul & Anne-Marie) [Official Video]", channel: "Clean Bandit" });
+  check("wire compact", JSON.stringify(w) === JSON.stringify({ t: "Rockabye", a: ["Clean Bandit"], src: "parse", s: 90,
+    f: ["Sean Paul", "Anne-Marie"], yt: "Clean Bandit - Rockabye (feat. Sean Paul & Anne-Marie) [Official Video]", ch: "Clean Bandit" }), JSON.stringify(w));
+  const back = songFromWire(w)!;
+  check("wire round trip", sameSong(back, m) && back.channel === "Clean Bandit");
+  check("wire rejects junk", songFromWire({ t: 1 }) === null && songFromWire(null) === null);
+  check("wire clamps score", songFromWire({ t: "x", a: [], s: 400, src: "weird" })!.score === 100
+    && songFromWire({ t: "x", a: [], s: 400, src: "weird" })!.src === "parse");
+  const g = (src: "user" | "parse", score: number) => ({ src, score });
+  check("user beats guess", pickSong(g("user", 100), g("parse", 95)) === "local" && pickSong(g("parse", 95), g("user", 100)) === "incoming");
+  check("newer user edit wins", pickSong(g("user", 100), g("user", 100)) === "incoming");
+  check("higher guess wins", pickSong(g("parse", 90), g("parse", 70)) === "local" && pickSong(g("parse", 70), g("parse", 90)) === "incoming");
+  check("tie goes incoming", pickSong(g("parse", 70), g("parse", 70)) === "incoming");
+  check("missing sides", pickSong(null, g("parse", 1)) === "incoming" && pickSong(g("parse", 1), null) === "local");
 }

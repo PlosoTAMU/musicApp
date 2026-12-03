@@ -1,3 +1,7 @@
-# One screen per line: <name> [extra launch args]. Rendered by ci/screenshots.sh.
-# Names are handled by DebugScreens.swift (DEBUG builds only).
+# One screen per line: name [extra launch args]. See musicApp/DebugScreens.swift.
 library
+mini
+nowplaying
+songinfo
+songinfo-low
+songedit

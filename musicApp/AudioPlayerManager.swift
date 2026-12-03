@@ -629,7 +629,10 @@ class AudioPlayerManager: NSObject, ObservableObject {
         guard let track = currentTrack else { return }
         
         var nowPlayingInfo = [String: Any]()
-        nowPlayingInfo[MPMediaItemPropertyTitle] = track.name
+        nowPlayingInfo[MPMediaItemPropertyTitle] = SongDisplay.title(track.id, fallback: track.name)
+        if let artist = SongDisplay.artist(track.id) {
+            nowPlayingInfo[MPMediaItemPropertyArtist] = artist
+        }
         nowPlayingInfo[MPMediaItemPropertyAlbumTitle] = track.folderName
         nowPlayingInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
         nowPlayingInfo[MPMediaItemPropertyPlaybackDuration] = duration

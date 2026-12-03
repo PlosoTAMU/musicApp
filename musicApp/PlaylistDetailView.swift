@@ -25,7 +25,7 @@ struct SelectSongsSheet: View {
                                     cornerRadius: 10
                                 )
                                 
-                                Text(download.name)
+                                Text(download.displayTitle)
                                     .font(Theme.body(15, weight: .medium))
                                     .foregroundColor(Theme.bone)
                                     .lineLimit(1)
@@ -316,7 +316,7 @@ struct PlaylistSongRow: View {
                 .frame(width: 48, height: 48)
                 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(download.name)
+                    Text(download.displayTitle)
                         .font(Theme.body(15, weight: isCurrentlyPlaying ? .bold : .medium))
                         .foregroundColor(isCurrentlyPlaying ? Theme.emberLight : Theme.bone)
                         .lineLimit(1)

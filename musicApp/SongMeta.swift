@@ -357,3 +357,50 @@ enum SongGuesser {
         return m
     }
 }
+
+// MARK: - Cloud wire format (library doc field `song`) — twin of songMeta.ts
+
+extension SongMeta {
+    /// Compact dictionary written to `users/{uid}/library/{doc}.song`.
+    var wire: [String: Any] {
+        var w: [String: Any] = ["t": title, "a": artists, "src": src.rawValue, "s": score]
+        if !feat.isEmpty { w["f"] = feat }
+        if let version, !version.isEmpty { w["v"] = version }
+        if let ytTitle, !ytTitle.isEmpty { w["yt"] = ytTitle }
+        if let channel, !channel.isEmpty { w["ch"] = channel }
+        return w
+    }
+
+    /// Parse a `song` field; nil when it is missing or malformed.
+    init?(wire: Any?) {
+        guard let o = wire as? [String: Any], let t = o["t"] as? String,
+              let a = o["a"] as? [Any], let s = wireInt(o["s"]) else { return nil }
+        let strs: (Any?) -> [String] = { ($0 as? [Any])?.compactMap { $0 as? String } ?? [] }
+        let src = SongSource(rawValue: o["src"] as? String ?? "") ?? .parse
+        self.init(title: t, artists: a.compactMap { $0 as? String }, feat: strs(o["f"]),
+                  version: o["v"] as? String, src: src == .user || src == .ytm ? src : .parse,
+                  score: max(0, min(100, s)), ytTitle: o["yt"] as? String, channel: o["ch"] as? String)
+    }
+
+    enum Pick { case local, incoming }
+
+    /// Which of a local and an incoming (cloud) value to keep. A user edit
+    /// beats any guess; between two user edits the incoming one is newer;
+    /// between two guesses the higher score wins, ties go to the incoming
+    /// value, so every device converges on the same answer.
+    static func pick(local: SongMeta?, incoming: SongMeta?) -> Pick {
+        guard let incoming else { return .local }
+        guard let local else { return .incoming }
+        let lu = local.src == .user, iu = incoming.src == .user
+        if lu != iu { return lu ? .local : .incoming }
+        if lu { return .incoming }
+        return incoming.score >= local.score ? .incoming : .local
+    }
+
+    /// Same title/artists/feat/version/source/score (ignores provenance).
+    func sameValue(as o: SongMeta?) -> Bool {
+        guard let o else { return false }
+        return title == o.title && artists == o.artists && feat == o.feat
+            && (version ?? "") == (o.version ?? "") && src == o.src && score == o.score
+    }
+}

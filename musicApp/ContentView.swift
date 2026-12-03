@@ -107,7 +107,8 @@ struct ContentView: View {
                     },
                     applyMeta: { [weak downloadManager] yt, m in
                         downloadManager?.applyRemoteMeta(videoID: yt, name: m.name, folder: m.folder,
-                                                         cropStartMs: m.cropStartMs, cropEndMs: m.cropEndMs)
+                                                         cropStartMs: m.cropStartMs, cropEndMs: m.cropEndMs,
+                                                         song: m.song)
                     },
                     applyDeletion: { [weak downloadManager] yt in
                         downloadManager?.removeDownloadFromSync(videoID: yt)
@@ -118,6 +119,9 @@ struct ContentView: View {
                 syncManager.attachSettings(player: audioPlayer)
                 TrackRef.ytIDProvider = { [weak downloadManager] track in
                     downloadManager?.getDownload(byID: track.id)?.videoID
+                }
+                SongDisplay.provider = { [weak downloadManager] id in
+                    downloadManager?.getDownload(byID: id)
                 }
             }
             .task {
@@ -230,6 +234,10 @@ struct ContentView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .background { syncManager.appDidEnterBackground() }
         }
+        #if DEBUG
+        .modifier(DebugScreens(audioPlayer: audioPlayer, downloadManager: downloadManager,
+                               showNowPlaying: $showNowPlaying))
+        #endif
         // Library changed (download finished, rename, delete) → refresh Siri's
         // song vocabulary. Launch-only registration meant a song downloaded
         // mid-session wasn't recognized until the next app launch. Debounced:
@@ -453,7 +461,7 @@ struct UpNextMiniBar: View {
                         .font(Theme.eyebrowFont)
                         .tracking(1.3)
                         .foregroundColor(Theme.redLight.opacity(0.9))
-                    Text(next.name)
+                    Text(SongDisplay.title(next.id, fallback: next.name))
                         .font(Theme.body(13, weight: .semibold))
                         .foregroundColor(Theme.bone)
                         .lineLimit(1)
@@ -521,9 +529,16 @@ struct MiniPlayerBar: View {
         return isRemote ? syncManager.engine.mirrorTrack : audioPlayer.currentTrack
     }
     private var displayName: String {
-        if isIdleResumable { return syncManager.engine.mirrorDisplayName ?? "Unknown" }
-        return isRemote ? (syncManager.engine.mirrorDisplayName ?? "Unknown")
-                         : (audioPlayer.currentTrack?.name ?? "Unknown")
+        if isIdleResumable || isRemote {
+            return SongDisplay.title(syncManager.engine.mirrorTrack?.id,
+                                     fallback: syncManager.engine.mirrorDisplayName ?? "Unknown")
+        }
+        return SongDisplay.title(audioPlayer.currentTrack?.id, fallback: audioPlayer.currentTrack?.name ?? "Unknown")
+    }
+    /// Second line: the artist when the library knows it (sentence case).
+    private var displayArtist: String? {
+        if isIdleResumable { return nil }
+        return SongDisplay.artist(activeTrack?.id)
     }
     private var displayFolder: String {
         if isIdleResumable {
@@ -635,12 +650,20 @@ struct MiniPlayerBar: View {
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundColor(Theme.redLight.opacity(0.9))
                             }
-                            Text(displayFolder.uppercased())
-                                .font(Theme.eyebrowFont)
-                                .tracking(1.2)
-                                .foregroundColor(Theme.bone.opacity(0.7))
-                                .lineLimit(1)
-                                .shadow(color: .black.opacity(0.3), radius: 2)
+                            if let artist = displayArtist {
+                                Text(artist)
+                                    .font(Theme.body(12))
+                                    .foregroundColor(Theme.bone.opacity(0.7))
+                                    .lineLimit(1)
+                                    .shadow(color: .black.opacity(0.3), radius: 2)
+                            } else {
+                                Text(displayFolder.uppercased())
+                                    .font(Theme.eyebrowFont)
+                                    .tracking(1.2)
+                                    .foregroundColor(Theme.bone.opacity(0.7))
+                                    .lineLimit(1)
+                                    .shadow(color: .black.opacity(0.3), radius: 2)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -825,9 +848,11 @@ struct NowPlayingView: View {
         isRemoteControlled ? engine.mirrorTrack : audioPlayer.currentTrack
     }
     private var displayName: String {
-        isRemoteControlled ? (engine.mirrorDisplayName ?? "Unknown")
-                           : (audioPlayer.currentTrack?.name ?? "Unknown")
+        isRemoteControlled
+            ? SongDisplay.title(engine.mirrorTrack?.id, fallback: engine.mirrorDisplayName ?? "Unknown")
+            : SongDisplay.title(audioPlayer.currentTrack?.id, fallback: audioPlayer.currentTrack?.name ?? "Unknown")
     }
+    private var displayArtist: String? { SongDisplay.artist(displayTrack?.id) }
     private var displayIsPlaying: Bool {
         isRemoteControlled ? (engine.mirror?.isPlaying ?? false) : audioPlayer.isPlaying
     }
@@ -1319,7 +1344,7 @@ struct NowPlayingView: View {
                         .font(Theme.eyebrowFont)
                         .tracking(1.4)
                         .foregroundColor(Theme.redLight.opacity(0.9))
-                    Text(next?.name ?? "No songs left")
+                    Text(next.map { SongDisplay.title($0.id, fallback: $0.name) } ?? "No songs left")
                         .font(Theme.body(13, weight: .semibold))
                         .foregroundColor(next == nil ? Theme.boneDim : Theme.bone)
                         .lineLimit(1)
@@ -1387,6 +1412,14 @@ struct NowPlayingView: View {
                 }
             }
             .frame(height: 40)
+
+            if let artist = displayArtist {
+                Text(artist)
+                    .font(Theme.body(17, weight: .medium))
+                    .foregroundColor(Theme.boneDim)
+                    .lineLimit(1)
+                    .accessibilityLabel("by \(artist)")
+            }
 
             // Crop indicator badge
             if let track = displayTrack,
@@ -1741,11 +1774,11 @@ struct UpNextRow: View {
             .id(track.id)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(track.name)
+                Text(SongDisplay.title(track.id, fallback: track.name))
                     .font(Theme.body(15, weight: .medium))
                     .foregroundColor(Theme.bone)
                     .lineLimit(1)
-                Text(track.folderName)
+                Text(SongDisplay.artist(track.id) ?? track.folderName)
                     .font(Theme.caption(11))
                     .foregroundColor(Theme.boneFaint)
                     .lineLimit(1)

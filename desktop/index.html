@@ -167,6 +167,8 @@
     }
     /* Long titles scroll gently instead of clipping (measured in renderNow —
        short names never move). */
+    #track-artist { flex: none; text-align: center; font-size: 15px; font-weight: 500; color: var(--bone-dim);
+      margin: -6px 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #track-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-align: center; }
     #track-title-text { display: inline-block; white-space: nowrap; }
     #track-title.marquee #track-title-text {
@@ -532,6 +534,10 @@
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px;
       margin-top: 16px; align-items: center; }
     .modal-actions .pill { width: auto; padding: 9px 22px; font-size: 14px; }
+    .modal-label { display: block; font-size: 12px; color: var(--bone-dim); margin-bottom: 10px; }
+    .modal-label .modal-input { margin-top: 5px; }
+    .modal-note { font-size: 12px; color: var(--bone-dim); word-break: break-word; margin-top: 4px; }
+    .info-pop > .pill { width: auto; margin-top: 12px; padding: 7px 16px; font-size: 13px; }
 
     /* ── Pulse trainer ─────────────────────────────────────────────────── */
     .trainer-card { width: 560px; max-width: 94vw; max-height: 92vh; overflow-y: auto; }
@@ -718,6 +724,7 @@
           <span id="track-title"><span id="track-title-text">Nothing playing</span></span>
           <span id="crop-badge" class="chip" hidden>✂ Cropped</span>
         </div>
+        <div id="track-artist" hidden></div>
         <input id="progress" type="range" min="0" value="0" />
         <div id="time"><span id="time-cur">0:00</span><span id="time-dur">0:00</span></div>
         <div class="transport">

@@ -126,6 +126,8 @@ struct TrackMeta {
     /// timestamp). Only used to pick the canonical doc when two live docs
     /// carry the same yt — see LibraryReplicator.canonicalDocId(forYT:).
     let metaAtMs: Int
+    /// Guessed or user-edited title/artists (`song` field); nil on old docs.
+    let song: SongMeta?
 
     init?(dict: [String: Any]) {
         guard let name = dict["name"] as? String,
@@ -139,6 +141,7 @@ struct TrackMeta {
         self.deleted = dict["deleted"] as? Bool ?? false
         self.metaBy = dict["metaBy"] as? String
         self.metaAtMs = (dict["metaAt"] as? Timestamp).map { Int($0.dateValue().timeIntervalSince1970 * 1000) } ?? 0
+        self.song = SongMeta(wire: dict["song"])
     }
 }
 

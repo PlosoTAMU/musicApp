@@ -80,6 +80,10 @@ struct DownloadsView: View {
                                     // Force refresh to show new name immediately
                                     downloadManager.objectWillChange.send()
                                 },
+                                onEditSong: { title, artists, feat, version in
+                                    downloadManager.setUserSongMeta(id: download.id, title: title,
+                                                                    artists: artists, feat: feat, version: version)
+                                },
                                 onRedownload: {
                                     downloadManager.redownload(download) {
                                         // Old song is being deleted, update UI if needed
@@ -185,6 +189,8 @@ struct DownloadRow: View {
     let onAddToPlaylist: () -> Void
     let onDelete: () -> Void
     let onRename: (String) -> Void
+    /// Saves a user edit of title / artists / featured / version.
+    let onEditSong: (String, [String], [String], String?) -> Void
     let onRedownload: () -> Void
 
     @State private var showRenameAlert = false
@@ -307,7 +313,7 @@ struct DownloadRow: View {
             onRename(newName)
         }
         .sheet(isPresented: $showSongInfo) {
-            SongInfoSheet(download: download)
+            SongInfoSheet(download: download, onEditSong: onEditSong)
         }
     }
     
@@ -336,16 +342,48 @@ struct DownloadRow: View {
 
 struct SongInfoSheet: View {
     let download: Download
+    var onEditSong: ((String, [String], [String], String?) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
-    
+    @State private var editing = false
+
+    private var meta: SongMeta? { download.songMeta }
+
     var body: some View {
         NavigationView {
             ZStack {
                 AppBackground()
                 
                 List {
+                    Section(header: SectionEyebrow("Song")) {
+                        InfoRow(label: "Title", value: download.displayTitle)
+                        InfoRow(label: "Artist", value: meta.map { $0.artists.isEmpty ? "Unknown" : $0.artistLine } ?? "Not checked yet")
+                        if let feat = meta?.feat, !feat.isEmpty {
+                            InfoRow(label: "Featuring", value: feat.joined(separator: ", "))
+                        }
+                        if let v = meta?.version {
+                            InfoRow(label: "Version", value: v)
+                        }
+                        if let meta {
+                            InfoRow(label: "Artist from", value: SongInfoSheet.provenance(meta))
+                            InfoRow(label: "Confidence", value: SongInfoSheet.confidenceText(meta))
+                        }
+                        if onEditSong != nil {
+                            Button("Edit title and artist") { editing = true }
+                                .font(Theme.body(15, weight: .semibold))
+                                .foregroundColor(Theme.emberLight)
+                            if let meta, !meta.artists.isEmpty {
+                                Button("Swap title and artist") {
+                                    onEditSong?(meta.artistLine, [meta.title], meta.feat, meta.version)
+                                }
+                                .font(Theme.body(15))
+                                .foregroundColor(Theme.bone)
+                            }
+                        }
+                    }
+                    .listRowBackground(Theme.smoke)
+
                     Section(header: SectionEyebrow("Display")) {
-                        InfoRow(label: "Title", value: download.name)
+                        InfoRow(label: "YouTube title", value: download.name)
                         InfoRow(label: "Source", value: download.source.rawValue.capitalized)
                     }
                     .listRowBackground(Theme.smoke)
@@ -393,6 +431,94 @@ struct SongInfoSheet: View {
                     Button("Done") { dismiss() }
                         .buttonStyle(ChipButtonStyle())
                 }
+            }
+            .sheet(isPresented: $editing) {
+                SongEditSheet(download: download) { title, artists, feat, version in
+                    onEditSong?(title, artists, feat, version)
+                }
+            }
+        }
+    }
+
+    static func provenance(_ m: SongMeta) -> String {
+        switch m.src {
+        case .user: return "You"
+        case .ytm: return "YouTube Music"
+        case .parse: return m.lrclib?.order != nil ? "Video title, checked with LRCLIB" : "Video title"
+        }
+    }
+
+    static func confidenceText(_ m: SongMeta) -> String {
+        switch m.conf {
+        case .high: return "High"
+        case .med: return "Medium"
+        case .low: return "Low. The library shows the video title until you check it."
+        }
+    }
+}
+
+/// Edit title, artists, featured artists and version. Saving makes this the
+/// song's answer everywhere (src "user", synced to the other devices).
+struct SongEditSheet: View {
+    let download: Download
+    let onSave: (String, [String], [String], String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var artists = ""
+    @State private var feat = ""
+    @State private var version = ""
+
+    private static func list(_ s: String) -> [String] {
+        s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                AppBackground()
+                Form {
+                    Section(header: SectionEyebrow("Song"),
+                            footer: Text("Separate several artists with commas.")
+                                .font(Theme.caption(12)).foregroundColor(Theme.boneDim)) {
+                        TextField("Title", text: $title)
+                        TextField("Artists", text: $artists)
+                        TextField("Featuring (optional)", text: $feat)
+                        TextField("Version, like Slowed + Reverb (optional)", text: $version)
+                    }
+                    .listRowBackground(Theme.smoke)
+                    .foregroundColor(Theme.bone)
+                    Section(header: SectionEyebrow("Video title")) {
+                        Text(download.name)
+                            .font(Theme.body(13))
+                            .foregroundColor(Theme.boneDim)
+                            .textSelection(.enabled)
+                    }
+                    .listRowBackground(Theme.smoke)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Edit Song")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundColor(Theme.boneDim)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Save") {
+                        onSave(title, Self.list(artists), Self.list(feat), version)
+                        dismiss()
+                    }
+                    .buttonStyle(ChipButtonStyle())
+                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                let m = download.songMeta
+                title = m?.title ?? download.displayTitle
+                artists = m?.artists.joined(separator: ", ") ?? ""
+                feat = m?.feat.joined(separator: ", ") ?? ""
+                version = m?.version ?? ""
             }
         }
     }

@@ -84,7 +84,7 @@ enum LyricsQueryBuilder {
     /// Ordered candidates, best guess first. Track names here are raw YouTube
     /// titles ("Artist - Title (Official Video)"); Spotify-sourced tracks also
     /// carry the cleaner oEmbed title, so that leads when present.
-    static func candidates(name: String, spotifyTitle: String?) -> [LyricsQuery] {
+    static func candidates(name: String, spotifyTitle: String?, song: SongMeta? = nil) -> [LyricsQuery] {
         var out: [LyricsQuery] = []
         func add(_ artist: String, _ track: String) {
             let a = artist.trimmingCharacters(in: .whitespaces)
@@ -92,6 +92,12 @@ enum LyricsQueryBuilder {
             guard !t.isEmpty else { return }
             let q = LyricsQuery(artist: a, track: t)
             if !out.contains(q) { out.append(q) }
+        }
+
+        // The song guess first (it knows the order and the YouTube Music
+        // artists, which most titles don't carry).
+        if let song, song.isShown, let first = song.artists.first {
+            add(first, song.title)
         }
 
         for raw in [spotifyTitle, name].compactMap({ $0 }) where !raw.isEmpty {

@@ -1,291 +1,512 @@
-# Listening stats, Rewind, and UI cleanup
+# Listening stats, Rewind, song metadata, and UI cleanup
 
-Status: proposed, reviewed (self-audit + external review by GPT-5.6 Sol, 2026-12-02).
+Status: implementation spec, v2 (2026-12-03). Supersedes the v1 summary spec
+reviewed on 2026-12-02 (self-audit + external review by GPT-5.6 Sol). Every
+decision from v1 stands unless this document says otherwise; each change is
+marked **v2**.
 Mockups: Slides artifact "Pulsor redesign: screens".
+Branch: `stats-rewind`. CI: `.github/workflows/ios-ci.yml`.
 
-## Goals
+## 0. Scope, decisions, conventions
 
-1. Log every listen once, correctly, across iOS and desktop, online or offline.
-2. A Stats tab (month view) and a Rewind story (monthly and yearly).
-3. Pulsor-only stats are limited to Sound Persona and effect specifics.
-4. Clean up the current UI: fewer red elements, plain rows, readable tabs, honest copy.
+### 0.1 Decisions made with the user
 
-Non-goals: social features, server-side jobs (Cloud Functions), recommendations.
+| Decision | Source |
+|---|---|
+| Plays stored in Firestore, merged across iOS and desktop | 2026-12-02 |
+| Recaps: monthly **and** yearly | 2026-12-02 |
+| Pulsor-only stats limited to Sound Persona and effect specifics | 2026-12-02 |
+| No history exists before this feature; nothing to backfill | 2026-12-02 |
+| Scope: everything in this spec, **iOS and desktop** | 2026-12-03 |
+| Library rows show the guessed title and artist only when confidence is at least 70; otherwise the YouTube title | 2026-12-03 |
+| Verification: push branch `stats-rewind`, GitHub macOS runner builds, runs XCTest and screenshots the real app in the simulator | 2026-12-03 |
+
+### 0.2 Platform split
+
+| Feature | iOS | Desktop |
+|---|---|---|
+| Song title/artist guess at download + backfill | yes | yes |
+| Song Info: source, confidence, edit title/artist | yes | yes (dialog) |
+| Play logging (journal + Firestore) | yes | yes |
+| Stats (month view, Song Stats, Sound, Effects) | Stats tab | Stats page in the sidebar |
+| Check artists | yes | yes (dialog) |
+| History settings (pause, effects logging, recap time zone, export, delete) | yes | yes |
+| Rewind story + share card | yes | no (**v2**: Rewind is a phone format; desktop shows "Open Rewind on your phone") |
+| UI cleanup, Part 6 | yes | yes, desktop rows |
+
+### 0.3 Conventions
+
+- **Twins.** Every pure module exists in Swift and TypeScript with the same
+  name stem and the same behaviour: `SongMeta.swift` / `songMeta.ts`,
+  `PlayLog.swift` / `playLog.ts`, `StatsEngine.swift` / `statsEngine.ts`.
+  Each pair is pinned by a shared JSON fixture in `musicAppTests/Fixtures/`.
+  The TS test writes the expected output; the Swift test compares against it.
+- **Pure core, thin glue.** State machines and maths take an injected clock and
+  return values; journals, Firestore and UI are glue around them.
+- **Tests.** Desktop: `desktop/tests/*.test.ts`, run by `node tests/run.js`
+  (async suites register in `globalThis.__asyncTests`). iOS: `musicAppTests/`,
+  hosted XCTest, run in CI.
+- **Screenshots.** `ci/screens.txt` lists screens. `ci/screenshots.sh` seeds the
+  simulator container with the 166-song library fixture, launches the real app
+  once (so the backfill runs against live LRCLIB), then relaunches with
+  `-PulsorScreen <name>`. `DebugScreens.swift` (compiled only in DEBUG) maps a
+  name to a tab, sheet or Rewind card, and seeds play history from
+  `musicAppTests/Fixtures/plays-sample.json` when the screen needs it.
 
 ---
 
-## Part 1: Play logging
+## 1. Song metadata
 
-### 1.1 Terms
+### 1.1 Status
 
-- **Listen**: one continuous engagement with one queue entry. It starts when the
-  track first becomes audible and ends on track change, stop, queue end, or a
-  pause longer than 30 minutes (resuming after that starts a new listen).
-  Repeat-one: each wrap to the start begins a new listen.
-- **Segment**: the part of a listen played on one device. A listen has one
-  segment unless playback is handed off or paused and resumed.
-- **wallMs**: real time audio was audible. Excludes paused and buffering time.
-- **mediaMs**: track content actually played: the sum of played intervals in
-  the media timeline. A seek adds nothing; replaying a section counts again.
-  At 0.5× speed, 60 s of wallMs is 30 s of mediaMs.
-- **dur**: track length after crop, in media ms, captured when the segment opens.
+Done in phase 1 (commit "Guess song title and artist at download time"):
+`SongMeta.swift`, `SongMetaService.swift`, `desktop/src/songMeta.ts`,
+`desktop/src/songStore.ts`, wired into every download path and a one-time
+backfill on both platforms. Measured on the 166-title fixture:
 
-### 1.2 Listen identity across devices
+| | Right (of 145 known) | Shown (score ≥ 70) | Shown but wrong |
+|---|---|---|---|
+| Title parse + channel + library artists | 142 | 143 / 166 | 3 |
+| + LRCLIB order check | 145 | 147 / 166 | 0 |
 
-Add `listenId` (UUID v4) to the shared playback state next to `epoch` and `rev`
-(`desktop/src/protocol.ts`, `musicApp/Sync/`). The owner sets a new `listenId`
-whenever the current track changes. A handoff keeps it, so the new owner's
-segment joins the same listen. Only the device that owns audio
-(`ownerDeviceID`) writes segments.
+### 1.2 The guess
 
-### 1.3 Segment record
+Input (`RawSongInfo`): yt-dlp `title`, `artists`, `track`, `channel`, and an
+optional title hint (Spotify oEmbed song name). Output (`SongMeta`):
+
+```
+{ title, artists: [String], feat: [String], version: String?, src: "user"|"ytm"|"parse",
+  score: 0..100, ytTitle, channel, lrclib: {ab, ba}? }
+```
+
+Scoring, first rule that applies:
+
+| Evidence | Score |
+|---|---|
+| User edit | 100 |
+| YouTube Music `artists` + `track`, and the title parse names one of them | 95 |
+| YouTube Music `artists` + `track` | 85 |
+| LRCLIB prefers one order (≥ 3 results and ≥ 3× the other order) | 90 |
+| Spotify song name equals one side of "A - B" | 90 |
+| Channel name matches side A / side B (B → flip) | 90 / 85 |
+| Side A is an artist elsewhere in the library, B is not / the reverse (flip) | 85 / 75 |
+| Only side A had a removed tag ("(Slowed)") → A is the title (flip) | 55 |
+| "A - B", both sides all caps | 45 |
+| "A - B" otherwise | 70 |
+| No separator | 30 (artists empty) |
+
+Shown in place of the YouTube title when `score ≥ 70` (`SHOW_THRESHOLD`).
+Confidence words, for Song Info and Check artists: high ≥ 85, medium 70 to 84,
+low < 70.
+
+**v2:** LRCLIB returns user-submitted rows with artist and title swapped, so
+"both orders found" is common. The check counts matching rows per order instead
+of using booleans. Measured: the real order gets 20 (the API cap), the swapped
+order 0 to 7.
+
+### 1.3 Storage and sync
+
+- iOS: `Download.songMeta` in `downloads.json`. Desktop: `localStorage`
+  `pulsor.songMeta.v1`, keyed by YouTube id.
+- **v2, phase 2 (done):** the library doc `users/{uid}/library/{docId}` gains a
+  map field `song` in compact keys:
+  `{ t: title, a: [artists], f?: [feat], v?: version, src, s: score, yt?: ytTitle, ch?: channel }`
+  (`SongMeta.wire` / `songToWire`; `lrclib` stays local). Written when a doc is
+  first mirrored, when a guess or backfill changes the value, and on a user edit
+  (iOS: `metaFields`, `pushMeta` skips song-only writes the doc already holds;
+  desktop: `Replicator.pushSong`, `updateDoc` on the canonical doc). Read from
+  every snapshot written by another device. The merge rule (`SongMeta.pick` /
+  `pickSong`), applied on receive and before a local guess is stored:
+  a user edit beats any guess; between two user edits the incoming one wins
+  (the doc is last-writer-wins); between two guesses the higher score wins and
+  a tie goes to the incoming value, so all devices converge. A remote value is
+  applied without re-broadcast. This replaces v1's separate `meta/songs` doc:
+  the library doc already exists per song on both platforms and is already
+  synced, so there is one record per song instead of two.
+- Artist identity is the comparison key (`SongGuesser.key` / `artistKey`:
+  compatibility-normalised, accents folded, lowercase, letters and digits).
+  "DJ HOLANDA", "Dj Holanda" and "dj holanda" are one artist; the name shown
+  is the spelling used by the most songs, ties broken by the most recent edit.
+- **Artist merges** (user says "Mc Jhey" and "MC Jhey JJ" are the same):
+  `users/{uid}/meta/artists` `{ merges: { fromKey: toKey } }`. Applied when
+  stats are computed.
+
+### 1.4 Display rules
+
+| Surface | Title | Second line |
+|---|---|---|
+| Library row (iOS, desktop) | `displayTitle` | artist line; version tag as a small outline tag |
+| Mini player | `displayTitle` | artist line, else nothing |
+| Now Playing | `displayTitle` | artist line |
+| Queue rows | `displayTitle` | artist line (iOS); desktop queue rows are one line |
+| Up Next strip, playlists, song picker, lyrics header | `displayTitle` | unchanged |
+| Lock screen / Control Center (`MPNowPlayingInfoCenter`) | `displayTitle` | artist |
+| Sorting | by `displayTitle` | |
+| Search | YouTube name, guessed title, artists, featured artists, accent-folded | |
+
+The file name and `Download.name` never change; rename still edits `name`.
+
+Every iOS player surface goes through `SongDisplay.title(id, fallback:)` /
+`SongDisplay.artist(id)` (`Download.swift`), wired to `DownloadManager` like
+`TrackRef.ytIDProvider`. Lyrics lookup tries the shown guess first
+(`LyricsQueryBuilder.candidates(…, song:)`).
+
+### 1.5 Song Info edit (phase 2, done)
+
+Song Info gains rows **Title**, **Artist**, **Source** (YouTube, Spotify, Files),
+**Artist from** ("YouTube Music", "Title, checked with LRCLIB", "Title",
+"You"), **Confidence** (High, Medium, Low) and an **Edit** button. The edit sheet
+has a Title field, an Artists field (comma separated), a Featured field and a
+Version field. Saving sets `src: "user"`, `score: 100`, writes `song` to the
+library doc, and recomputes open stats. "Swap title and artist" is one tap.
+
+### 1.6 Check artists (phase 4)
+
+Before the Stats month view and before a Rewind plays: if any top-20 song, or
+any song credited to a top-5 artist, has score < 70, show **Check artists**:
+each flagged song with its guessed title and artist, a swap button, an Edit
+button, and "Looks right" (sets score 100 without changing values). "Skip for
+now" continues. The sheet appears at most once per period per day.
+
+---
+
+## 2. Play logging
+
+### 2.1 Terms
+
+- **Listen**: one continuous engagement with one queue entry. Starts when the
+  track first becomes audible; ends on track change, stop, queue end, or a pause
+  longer than 30 minutes (resuming after that starts a new listen).
+  Repeat-one: each wrap to the start is a new listen.
+- **Segment**: the part of a listen played on one device in one stretch. A
+  listen has several segments when it is handed off or when the app is killed.
+- **wall**: ms audio was playing. Excludes paused time.
+- **media**: ms of track content played = Σ (wall interval × speed in force).
+  A seek adds nothing; replaying a section counts again.
+- **dur**: track length after crop, media ms, captured when the segment opens.
+
+### 2.2 Segment record
 
 ```
 {
-  v: 1,                       // schema version
-  lid: string,                // listenId
+  v: 1,
+  lid: string,          // listen id, UUID
   dev: "ios" | "desktop",
-  did: string,                // DEVICE_ID (short form)
-  seq: number,                // segment index within the listen on this device
-  k: string,                  // song key: YouTube id, else library UUID
-  t: number,                  // segment start, server-corrected UTC ms
-  tq: 0 | 1,                  // 1 = ServerClock synced this session, 0 = device clock
-  tz: string,                 // IANA time zone, e.g. "America/Chicago"
-  z: number,                  // UTC offset in minutes at t
-  wall: number,               // wallMs
-  media: number,              // mediaMs
-  dur: number,                // cropped duration, media ms
+  did: string,          // first 8 chars of the device id
+  seq: number,          // 0, 1, … per (lid, did)
+  k: string,            // song key: YouTube id, else "u:" + library UUID
+  t: number,            // segment start, UTC ms (ServerClock)
+  tq: 0 | 1,            // 1 = ServerClock synced this session
+  tz: string,           // IANA zone at t
+  z: number,            // UTC offset minutes at t
+  wall: number,
+  media: number,
+  dur: number,
   end: "done" | "next" | "prev" | "stop" | "handoff" | "pause" | "crash",
-  ctx: "pl" | "queue" | "shuffle" | "single",
-  fx: [{ s, p, b, r, ms }]    // see 1.6; empty when effects were never on
+  ctx: "pl" | "queue" | "single",
+  fx: [{ s, p, b, r, ms }]
 }
 ```
 
-`end` records what closed the segment. Listen-level outcomes (play, skip) are
-derived when segments are merged (1.5).
+`fx`: distinct effect settings in force while playing, with wall ms at each.
+`s` speed ×1000, `p` pitch cents, `b` bass dB ×10, `r` reverb %. Default sound
+(speed 1, pitch 0, bass 0, reverb 0, or effects bypassed) is not listed, so
+`wall − Σ fx.ms` is time at normal sound. Settings within jitter of each other
+(speed ±10, pitch ±10, bass ±5, reverb ±2, in stored units) merge into the first.
+At most 8 entries: when a 9th appears, the two entries with the least `ms`
+merge into the one with more `ms`. With effects logging off (2.8), `fx` is `[]`.
 
-### 1.4 Storage
+**v2:** `ctx` drops "shuffle": shuffle is a property of how a playlist was
+started, not of a listen, and nothing in Stats used it.
 
-- Firestore: `users/{uid}/plays/{YYYY-MM}` where the month is the **UTC** month
-  of `t`. Segments live in a map field `e`, keyed `"{lid}_{did}_{seq}"`, written
-  with `update({ "e.<key>": segment })`. Writing the same key twice overwrites,
-  so retries and journal replays are idempotent. Two devices writing different
-  keys to one doc do not conflict.
-- Deletions: `update({ "e.<key>": deleteField(), "x.<key>": true })`. The
-  tombstone map `x` stops a journal replay from re-adding a deleted segment.
-- Size: about 200 bytes per segment. Roll over to `{YYYY-MM}-2` when the doc
-  passes 700 KB (about 3,500 segments). Readers load every doc with the prefix.
-- Indexing: add a single-field index exemption for `e` and `x` on collection
-  group `plays` (new `firestore.indexes.json`, `fieldOverrides`). Without it,
-  every subfield counts toward the 20,000 index entries per document limit
-  and writes start failing at around 1,500 segments.
-- Local journal: `plays.jsonl` on each device. Append on segment open, then a
-  checkpoint every 10 s (wall, media, fx), then the close. On launch, any open
-  segment without a close is closed with `end: "crash"` at its last checkpoint
-  and queued for upload. Upload is the same idempotent `update`.
-- Rules: existing `users/{uid}/{document=**}` rule covers `plays`, `meta`, and
-  `recaps`. No change.
-
-### 1.5 Merging segments into listens
-
-Group segments by `lid`. A listen's totals are the sums of `wall` and `media`;
-its start is the earliest `t`; its device is the one with the most `wall`.
-
-- **Play**: `wall >= 30_000`, or, for tracks with `dur < 60_000`,
-  `media >= 0.5 * dur`. A listen whose segments are each below the threshold
-  but whose sum passes it counts once.
-- **Skip**: the listen ended with `next` (user action) and `wall < 30_000`.
-- **Finished**: the last segment ended with `done`.
-- **Minutes** (everywhere in Stats and Rewind): sum of `wall` over listens that
-  count as plays, divided by 60,000. Labelled "minutes listened".
-
-### 1.6 Effects telemetry
-
-`fx` lists the distinct effect settings used during the segment, with the
-wall time spent at each: `s` speed ×1000, `p` pitch cents, `b` bass dB ×10,
-`r` reverb %, `ms` wall ms. Settings that differ only by slider jitter
-(speed ±0.01, pitch ±10 cents, bass ±0.5 dB, reverb ±2 %) merge. Cap 8 entries;
-merge the two smallest into the nearer one. Default settings are omitted, so
-`wall - sum(fx.ms)` is time at normal sound.
-
-Only effects applied in Pulsor count. A download whose title says "Slowed" is
-**not** treated as a speed change. Its version tag is metadata (2.1) and is
-reported separately ("14 of your songs are slowed versions").
-
-### 1.7 Time
-
-- `t` is UTC from `ServerClock` (median-offset NTP twin on both platforms).
-  Offline, `ServerClock` keeps its last offset; `tq` marks whether it synced
-  this session.
-- **Hour-of-day and weekday stats** use each segment's own `tz`, so a listen at
-  11 PM local time is 11 PM wherever the user was.
-- **Month and year buckets** use one **recap time zone** (setting, default:
-  device time zone at first launch). A reader for month M loads the UTC docs
-  for M-1, M, and M+1 and filters by recap-zone month, so plays near midnight
-  on the 1st land in the right month.
-
-### 1.8 Privacy controls
-
-Settings doc `users/{uid}/meta/settings`:
-
-- `history`: on/off. Off stops all logging on every device (checked before each
-  segment opens). Existing data stays until deleted.
-- `fx`: on/off. Off logs listens without the `fx` field.
-- `recapTz`: IANA name.
-- **Delete history**: deletes all `plays` and `recaps` docs and the local journals.
-- **Remove a play**: from Song Stats, list the song's listens and delete one
-  (deletes its segments with tombstones).
-- **Export**: JSON file of all segments, song metadata, and settings.
-
----
-
-## Part 2: Song metadata
-
-### 2.1 Canonical songs and artists
-
-`users/{uid}/meta/songs` (map keyed by song key, split by first character of
-the key if it passes 700 KB):
+### 2.3 The listen state machine (`PlayLog`, pure twin)
 
 ```
-{ title, artists: [canonicalArtistId], feat: [..], ver: "Slowed + Reverb" | null,
-  src: "parse" | "ytm" | "lrclib" | "user", conf: "high" | "med" | "low" }
+PlaySession(key, dur, lid, ctx, dev, did, seq, startUtc, tz, z, tq, fx0)
+  setPlaying(Bool, nowMono)       // accumulates wall + media + fx bucket
+  setFx(FxSetting?, nowMono)      // nil = default sound / bypass
+  snapshot(nowMono) -> Segment    // for checkpoints; does not close
+  close(end, nowMono) -> Segment
 ```
 
-`users/{uid}/meta/artists`: `{ id: { name, aliases: [..] } }`. Aliases fold
-"DJ HOLANDA", "Dj Holanda" and "dj holanda" into one artist.
+`nowMono` is a monotonic clock (`ProcessInfo.systemUptime` /
+`performance.now()`), so wall time is immune to clock changes. `t` comes from
+ServerClock once, at open.
 
-Stats always join plays to metadata **when computed**, so a correction fixes
-every past month too (except frozen recaps, 3.4).
+`PlayLogger` (glue, one per app) owns the current session and reacts to player
+events:
 
-### 2.2 Resolver
-
-Order, highest first: user edit > yt-dlp `artists`/`track` (YouTube Music) >
-title parse > LRCLIB. LRCLIB never overrides a parse on its own; it only raises
-confidence when it agrees.
-
-Title parse: NFKC, strip noise brackets ("Official Video", "Lyrics", "4K"),
-extract `feat.` and version tags, split on the dash. Order (Artist - Title vs
-Title - Artist) uses library self-consistency: a side that matches a known
-artist elsewhere in the library is the artist.
-
-Confidence:
-- **high**: user-edited, or two sources agree.
-- **med**: YouTube Music metadata alone.
-- **low**: title parse alone, or sources disagree.
-
-Measured on the 166-song library: 76 % correct from titles, 84 % with yt-dlp,
-87 % with LRCLIB agreement.
-
-### 2.3 Review before ranking
-
-Before Stats shows a month and before a Rewind plays, if any top-20 song or
-any song behind a top-5 artist is `low`, show **Check artists**: the flagged
-songs with the guessed artist, a one-tap swap, and Edit. Skippable. Edits apply
-to "other songs from the same uploader" when the user turns that on.
-
-Source (YouTube, Spotify, Files) stays visible in Song Info and as a library
-filter; it is removed only from the list rows.
-
----
-
-## Part 3: Stats and Rewind
-
-### 3.1 Stats tab
-
-Fourth tab. Opens on the current month in the recap time zone. Sections:
-minutes listened (vs last month), top songs, top artists, listening by hour,
-Sound, Effects. Tapping a song opens Song Stats (plays, minutes, rank, skips,
-plays per day, effects used, first played, remove a play).
-
-### 3.2 Ranking
-
-Songs: plays, then minutes, then earliest first play. Artists: minutes, then
-plays, then name. A song with several artists credits each one in full.
-
-### 3.3 Sound Persona and effect claims
-
-- Persona: named from duration-weighted in-app effects, e.g. "Slowed + Reverb"
-  when average speed < 0.95× and reverb > 15 % for more than half the minutes.
-  Needs 60 minutes listened in the period with `fx` logging on; otherwise the
-  Sound card and screen show "Not enough listening with effects yet."
-- "Never at normal speed": songs with 5+ plays where every play spent at least
-  95 % of its wall time at a non-default speed.
-- "Never changed": 5+ plays with no `fx` at all.
-
-### 3.4 Rewind
-
-Story player: tap right for next, left for back, hold to pause, 6 s per card.
-
-Monthly: cards 1 to 7 and 9. Yearly: adds card 8. Each card has its own
-minimum and is dropped (not shown empty) below it:
-
-| Card | Minimum |
+| Event | Action |
 |---|---|
-| Whole monthly Rewind | 60 min, 20 plays, 5 different days |
-| Whole yearly Rewind | 3 months that meet the monthly minimum |
-| 3 Top song | 3 plays of the top song |
-| 4 Top artists | 3 artists with 3+ plays each |
-| 5 Listening clock | 30 plays |
-| 6 Your sound | 60 min with effects logging on |
-| 7 Effects | at least one qualifying song (3.3) |
-| 8 Your year | shows only months with data |
+| Track starts (any reason) | close the current session with the pending reason; open a new one: new `lid`, unless an adopted lid matches (2.4) |
+| Play / pause | `setPlaying` |
+| Pause lasting 30 min | on the next resume: close with `pause`, open a new listen for the same track |
+| Effect change | `setFx` |
+| Natural end | pending reason `done`, then the next track starts (or stop) |
+| User next / row tap / Siri next | pending reason `next` |
+| Previous | `prev` |
+| Stop, queue end | close with `stop` |
+| This device loses the seat (another device takes over) | close with `handoff` |
+| Repeat-one wrap | close with `done`, open a new listen |
+| App terminates / goes to background while paused | checkpoint |
 
-Below the whole-Rewind minimum, the Stats tab shows a "Not enough yet" card with
-progress toward each part of the minimum.
+Hooks (iOS `AudioPlayerManager`): `next(reason:)` with `.done` from the six
+completion-handler call sites and `.next` elsewhere; `previous()`; `play(_:)`;
+`pause()`; `resume()`; `stop()`; the `didSet` of `playbackSpeed`, `pitchShift`,
+`bassBoost`, `reverbAmount`, `effectsBypass`. Desktop `engine.ts`:
+`trackEnded()` → `done`; `applyLocal` next/prev; `playLocal`; `LocalPlayer`
+play/pause events; the effects store setter.
 
-**Snapshots**: a recap is frozen to `users/{uid}/recaps/{YYYY-MM}` or
-`{YYYY}` the first time it is opened at least 3 days after the period ends (late
-syncs land first). Later metadata fixes don't change it. "Update with
-corrections" recomputes on request.
+### 2.4 Listen identity across a handoff
 
-**Share card**: preview before sharing; the user can hide songs from it. Buttons:
-Share, Save image, Make playlist (the top 25 songs as a new playlist), Watch
-again.
+`PlaybackState` gains `lid` (string, optional; wire key `"lid"`). The owner
+publishes its logger's current `lid`. When a device takes over
+(`takeOverHere` on iOS, `takeOverHere` on desktop) and starts the same track
+that the remote state names, the logger adopts the state's `lid` and the next
+segment uses it with `seq` continuing from 0 on this device. Old app versions
+ignore the field, and the reader's fallback merge (2.6) covers them.
 
-New in Rewind cards 1 and 2: unique songs and artists, days listened, longest
-daily streak.
+### 2.5 Journal and upload
+
+- Journal: `plays.jsonl` (iOS: Application Support; desktop: `userData`). Lines:
+  `{"op":"open",seg}`, `{"op":"cp",seg}` every 10 s of playing and on
+  background, `{"op":"close",seg}`, `{"op":"sent",id}`.
+- Launch: replay the journal. An `open` or `cp` with no `close` becomes a
+  segment closed with `end: "crash"` using its last snapshot. Every closed
+  segment without `sent` is queued.
+- Upload: `update(users/{uid}/plays/{YYYY-MM}, { "e.<lid>_<did>_<seq>": seg })`,
+  UTC month of `t`; on not-found, `set(..., merge: true)`. Same key twice =
+  same value, so retries and replays are idempotent. On success append `sent`.
+  Compaction: when the journal passes 1 MB, rewrite it keeping only unsent
+  segments.
+- Segments shorter than 1 s of wall are not logged.
+- Signed-out (no home): the journal still records; upload starts after sign-in.
+- Doc size: ~250 B per segment; at 700 KB the writer moves to `{YYYY-MM}-2`
+  (then `-3`…). It learns the current suffix by reading the doc's byte estimate
+  kept in field `n` (segment count, incremented with `FieldValue.increment`).
+- Tombstones: deleting segment `id` writes `{ "e.<id>": delete, "x.<id>": true }`.
+  Upload skips any id present in `x`.
+- Index exemption: `firestore.indexes.json` with `fieldOverrides` for `e` and
+  `x` on collection group `plays` (indexes off). Deploy with the Firebase CLI
+  (the user's step; documented in the PR).
+
+### 2.6 Merging segments into listens (`StatsEngine`)
+
+1. Group by `lid`.
+2. **Fallback merge** for segments from old clients or failed adoption: two
+   groups with the same `k` on different devices merge when the earlier one's
+   last segment ended `handoff`, `stop` or `pause` and the later one starts
+   within 120 s of `t + wall` of the earlier.
+3. A listen: `wall` = Σ, `media` = Σ, start = min `t`, device = the one with
+   the most wall, `end` = last segment's `end`, `fx` = merged buckets.
+4. **Play**: `wall ≥ 30 000`, or for `dur < 60 000`, `media ≥ dur / 2`.
+5. **Skip**: listen ends `next` and `wall < 30 000`.
+6. **Minutes listened**: Σ `wall` of plays / 60 000, rounded down.
+
+### 2.7 Time
+
+- `t` from ServerClock; `tq` = whether it synced this session.
+- Hour and weekday stats use each segment's own `tz`.
+- Months and years use the **recap time zone** (2.8). Readers for month M load
+  UTC docs for M−1, M, M+1 (with suffixes) and keep listens whose start falls in
+  M in the recap zone.
+
+### 2.8 Settings and privacy
+
+`users/{uid}/meta/settings` (merged with the existing settings doc fields
+untouched):
+
+| Field | Default | Effect |
+|---|---|---|
+| `history` | true | false: the logger opens no sessions on any device |
+| `fxLog` | true | false: segments carry `fx: []` |
+| `recapTz` | device zone at first Stats open | month/year boundaries |
+
+History screen (iOS: Stats ⋯ → Listening history; desktop: sidebar
+"Listening history…"): the three settings, **Export** (JSON of all segments,
+song metadata and settings; iOS share sheet, desktop save dialog), **Delete
+history** (confirm; deletes `plays/*`, `recaps/*`, the local journal), and a
+count ("1,284 plays since March 2026").
 
 ---
 
-## Part 4: UI cleanup (existing screens)
+## 3. Stats engine (`StatsEngine`, pure twin)
 
-Rationale: the app-wide audit of 2026-12-02. Colour roles after this change:
-red = play button, progress, current item, and selected tab; destructive red only
-inside confirmation and swipe actions.
+Input: listens (2.6) for a period, song metadata by key, artist merges,
+settings, the period's bounds and zone, and the previous period's listens.
+
+Output (`PeriodStats`):
+
+```
+minutes, plays, skips, uniqueSongs, uniqueArtists, daysListened, longestStreak,
+minutesDelta (vs previous period, %), topSongs [{k, plays, minutes, rank}],
+topArtists [{key, name, plays, minutes, rank}], hours [24 plays],
+weekdays [7 plays], firstListen, sound: SoundSummary?, fxClaims [...],
+months [12 minutes] (year only), eligibility: Eligibility
+```
+
+- Ranking songs: plays desc, minutes desc, earliest first play, key.
+  Artists: minutes desc, plays desc, name. A song with two artists credits
+  both in full. Songs with no artist are left out of artist rankings.
+- **Streak**: longest run of consecutive recap-zone days with ≥ 1 play.
+- **Sound** (needs ≥ 60 min of plays with `fxLog` on): duration-weighted mean
+  of speed, pitch, bass, reverb over all play wall time (default sound counts
+  as 1×, 0, 0, 0). Persona name, first match:
+
+  | Persona | Rule |
+  |---|---|
+  | Slowed + Reverb | speed < 0.95 and reverb > 15 % for > 50 % of minutes |
+  | Slowed | speed < 0.95 for > 50 % of minutes |
+  | Sped Up | speed > 1.05 for > 50 % of minutes |
+  | Bass Heavy | bass > +3 dB for > 50 % of minutes |
+  | Pitched | pitch ≠ 0 for > 50 % of minutes |
+  | Mostly Untouched | effects on for < 20 % of minutes |
+  | Mixed | otherwise |
+
+- **Effect claims**: "never at normal speed" = songs with ≥ 5 plays where every
+  play spent ≥ 95 % of its wall time at speed ≠ 1. "Never changed" = ≥ 5 plays,
+  no `fx` at all. "Favourite setting" = the `fx` bucket with the most ms.
+- **Slowed downloads** (version tag from metadata, not effects): count of songs
+  played whose `version` contains slowed, reported as its own line.
+- **Eligibility** (v1 table, unchanged):
+
+  | Part | Minimum |
+  |---|---|
+  | Monthly Rewind | 60 min, 20 plays, 5 days |
+  | Yearly Rewind | 3 months that meet the monthly minimum |
+  | Top song card | top song has 3 plays |
+  | Top artists card | 3 artists with 3+ plays |
+  | Listening clock | 30 plays |
+  | Your sound | 60 min with effects logging on |
+  | Effects card | one qualifying claim |
+  | Your year | months with data only |
+
+  Stats tab below the monthly minimum: "Not enough yet" with three progress
+  bars (minutes, plays, days).
+
+---
+
+## 4. Stats UI
+
+### 4.1 iOS Stats tab (4th tab, `chart.bar` icon, label "Stats")
+
+Scroll view, from the top:
+
+1. Header: month name ("December"), chevrons for previous/next month, ⋯ menu
+   (Listening history, Recap time zone, Check artists).
+2. If the month is eligible and ended ≥ 1 day ago, or it is the current year's
+   Rewind week (Dec 1 to Jan 7): a **Rewind** banner card ("Your November
+   Rewind" / "Your 2026 Rewind").
+3. Minutes: large number, "minutes listened", delta vs last month ("+18 % from
+   November"), plays and days as a caption.
+4. Top songs: five rows (rank, art, title, artist, plays), "See all".
+5. Top artists: five rows (rank, circle art from the artist's top song, name,
+   minutes).
+6. Listening clock: 24 bars, current hour labels at 12 AM, 6 AM, 12 PM, 6 PM.
+7. Sound: persona name, three bars (speed, reverb, bass) with the average, "See
+   more" → Sound screen.
+8. Effects: up to three claims, "See more" → Effects screen.
+9. Footnote: "Counted on this phone and your desktop. A play is 30 seconds or
+   more."
+
+Early in the month (not eligible): sections 3 to 5 still show with what exists;
+a "Not enough yet" card replaces the Rewind banner with three progress bars.
+Empty month: "No listening in December yet."
+
+Song Stats sheet (tap a song anywhere in Stats): art, title, artist, plays,
+minutes, rank this month, skips, first played, plays per day bar chart for the
+month, effects used (top buckets), and **Remove a play** (list of listens with
+date and time, swipe to delete).
+
+### 4.2 Desktop Stats page
+
+Sidebar item "Stats" (between Queue and playlists). Main area: same sections as
+iOS in a two-column grid; tables instead of rows; month picker. Rewind banner
+says "Your November Rewind is ready on your phone".
+
+---
+
+## 5. Rewind (iOS)
+
+- Full-screen cover from the Stats banner. Story player: progress segments at
+  the top, tap right = next, tap left = back, press and hold = pause, swipe down
+  = close, 6 s per card, VoiceOver: each card is one element with a full
+  sentence label, and "Next card" / "Previous card" actions.
+- Monthly cards: 1 Intro (plays, songs, artists, days), 2 Minutes (+ longest
+  streak), 3 Top song, 4 Top artists, 5 Listening clock, 6 Your sound,
+  7 Effects, 9 Share. Yearly adds 8 Your year (12 month bars). Cards below their
+  minimum are skipped, never shown empty.
+- Colours come from the top song's artwork (sampled, darkened to 7:1 with bone
+  text), as in the mockups.
+- **Snapshots**: opening a Rewind ≥ 3 days after the period ends writes
+  `users/{uid}/recaps/{YYYY-MM | YYYY}` with the computed `PeriodStats`, song
+  titles/artists as shown, and `at`. Later opens read the snapshot. ⋯ on the
+  share card: "Update with corrections" recomputes and overwrites.
+- **Share card**: a 1080×1920 image rendered with `ImageRenderer`: top 5 songs,
+  top 5 artists, minutes, persona. "Hide songs" lets the user untick songs (the
+  next one moves up). Buttons: Share (share sheet), Save image (Photos, add-only
+  permission), Make playlist (top 25 songs as "November 2026 Rewind"; if it
+  exists, offer Replace), Watch again.
+
+---
+
+## 6. UI cleanup (existing screens)
+
+Colour roles: red = play button, progress, current item, selected tab;
+destructive red only inside confirmations and swipe actions.
 
 | Screen | Change |
 |---|---|
-| All | Remove the two red radial glows in `AppBackground`. Unselected tab labels from 32 % to 55 % opacity. Remove `ember`/`mint` aliases. |
-| All | Section eyebrows (red tick + uppercase) only where a screen has 3+ sections. |
-| Downloads | Plain rows with inset dividers instead of a card per row. Rows show title, artist, version tag, duration, and a quiet `⋯` button (Add to playlist, Song info, Delete). Swipe gives Playlist and Delete. "Select" in the toolbar enables multi-select. Source chip removed from rows. |
-| Downloads | Large title, inline download progress row, plain toolbar icons. |
-| Mini player | Second line is the artist, sentence case. Paused on another device: "Paused. Tap to play here." |
-| Now Playing | The five round top-bar buttons become one labelled row under the transport (Repeat, Effects, Lyrics, Add, Crop). All five stay first-class, as today. Effects shows its value ("0.85×") in red when on. |
-| Now Playing | Background: a flat tint sampled from the artwork, darkened until bone text reaches 7:1. No live blur. Artist under the title. "Cropped" as an outline tag. |
-| Queue | Header line "Playing from your queue, 6 songs left". The last 2 played songs show dimmed above Now playing, with "Show all 8". Reorder handles. Clear as a text button. |
-| Playlists | 2×2 cover collage. Length as "1 hr 18 min". |
-| Song Info | Source row (YouTube, Spotify, Files) and the resolver's confidence. Fewer eyebrows. |
-| Desktop | Sidebar + library table + now-playing panel. Search field and a separate "Download link" button. `⋯` visible on every row; Play and Queue appear on hover **and** keyboard focus. Sync status as a labelled line. |
-| Copy | No em dashes or middle dots in UI strings. Replace emoji in Swift comments and `print` with `os.Logger` categories. |
+| All (iOS) | Remove the two red radial glows in `AppBackground`. Unselected tab labels 55 % opacity. |
+| Downloads | Plain rows with inset dividers. Row: art, title, artist, version tag, duration, quiet ⋯ (Add to playlist, Song info, Rename, Delete). Swipe: Playlist, Delete. "Select" in the toolbar: multi-select with Add to playlist / Delete. Source chip removed from rows (kept in Song Info and as a filter). |
+| Mini player | Second line: artist (sentence case) or nothing. Paused remote: "Paused. Tap to play here." |
+| Now Playing | Labelled control row under the transport (Repeat, Effects, Lyrics, Add, Crop), all first-class. Effects shows its value in red when on. Background: flat tint sampled from artwork, darkened to 7:1. Artist under the title. "Cropped" as an outline tag. |
+| Queue | Header "Playing from your queue, 6 songs left". Last 2 played shown dimmed above Now playing, "Show all 8". Clear as text. |
+| Playlists | 2×2 cover collage; length "1 hr 18 min". |
+| Song Info | 1.5 rows; fewer eyebrows. |
+| Desktop | Row: title + artist line + version tag; ⋯ on every row; Play and Queue on hover and keyboard focus; search field and a separate "Download link" button; "Listening history…" in the sidebar. |
+| Copy | No em dashes or middle dots in new UI strings. |
 
-Rejected review suggestions, with reasons:
-- One Firestore doc per play: 12× the reads for a year view, and the month
-  map is idempotent once keyed (1.4).
-- Moving Lyrics/Crop into a `⋯` menu: the current design keeps every option
-  first-class on purpose (`ContentView.swift`, top bar comment).
+Rejected review suggestions: one Firestore doc per play (12× the reads for a
+year view; the keyed month map is idempotent); moving Lyrics/Crop into a ⋯ menu
+(every Now Playing option stays first-class by design).
 
 ---
 
-## Part 5: Build order
+## 7. Firestore
 
-1. `listenId` in playback state, segment journal, and Firestore writes (both platforms).
-   Test: handoff mid-song gives one play; crash replay gives no duplicate.
-2. Metadata resolver and `meta/songs`, `meta/artists`; Song Info source and edit.
-3. Stats tab, Song Stats, Sound, Effects, settings and privacy.
-4. Rewind player, cards, minimums, snapshots, share card.
-5. UI cleanup (Part 4), screen by screen.
+| Path | Writer | Notes |
+|---|---|---|
+| `users/{uid}/library/{docId}.song` | downloader / editor | 1.3 |
+| `users/{uid}/plays/{YYYY-MM}[-n]` | owner device | `e` map, `x` tombstones, `n` count |
+| `users/{uid}/meta/settings` | any | `history`, `fxLog`, `recapTz` |
+| `users/{uid}/meta/artists` | any | `merges` |
+| `users/{uid}/recaps/{period}` | the phone | snapshot |
 
-## Open questions
+Rules: the existing `users/{uid}/{document=**}` owner rule covers all of these.
+Indexes: `firestore.indexes.json` (2.5).
 
-- Should "minutes" on the share card say "minutes listened" in full?
-- Recap time zone: ask once during Stats onboarding, or only in Settings?
+---
+
+## 8. Build order and test gates
+
+Each phase ends with its gate passing: desktop `node tests/run.js` green, CI
+green (build, XCTest, screenshots), and the screenshots reviewed.
+
+| Phase | Work | Gate |
+|---|---|---|
+| 1 ✓ | Song guess at download + backfill, both platforms | 166-title fixture: 145/145 with LRCLIB, 0 shown-but-wrong, Swift = TS per case; live yt-dlp + LRCLIB run; library screenshot |
+| 2 | `song` on library docs (both directions), Song Info rows + edit, display rules 1.4 on mini player / Now Playing / queue / lock screen | round-trip tests of the doc field; user edit survives a re-download and a remote guess; screenshots: library, Song Info, edit sheet, Now Playing |
+| 3 | `PlayLog` twins, `PlayLogger` glue, journal, upload, `lid` in `PlaybackState`, settings fields | scripted sessions in both twins (pause, seek, speed change, crash replay, handoff adoption, 30-min pause, repeat-one, < 1 s ignored); journal replay idempotent; segment JSON identical between twins |
+| 4 | `StatsEngine` twins, Stats tab, Song Stats, Sound, Effects, history screen, Check artists; desktop Stats page | engine fixture (`plays-sample.json`) with hand-checked expected values; Swift = TS; screenshots of every Stats screen, early-month and empty states |
+| 5 | Rewind player, cards, minimums, snapshots, share card, make playlist | card selection per minimum; snapshot write/read; screenshots of every card and the share card |
+| 6 | UI cleanup (Part 6) | screenshots of every touched screen, before and after |
+
+## 9. Open questions
+
+- "minutes listened" on the share card in full, or "min"? Default: in full.
+- Ask for the recap time zone during Stats onboarding, or only in settings?
+  Default: settings only, defaulting to the device zone.
+- Desktop yt-dlp in `~/.pulsor` is never updated; it is old enough that
+  YouTube answers 403. Out of scope here, but the desktop should run
+  `yt-dlp -U` weekly (noted for the user).

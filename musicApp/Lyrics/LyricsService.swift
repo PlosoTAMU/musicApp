@@ -140,7 +140,8 @@ final class LyricsService: ObservableObject {
     private func fetchFromLRCLIB(track: Track, download: Download?) async -> LyricsDoc {
         let dur = Self.fileDurationSec(track)
         let cands = LyricsQueryBuilder.candidates(name: track.name,
-                                                  spotifyTitle: download?.spotifyTitle)
+                                                  spotifyTitle: download?.spotifyTitle,
+                                                  song: download?.songMeta)
 
         var hit: LRCLIBRecord?
         for q in cands where !q.artist.isEmpty {

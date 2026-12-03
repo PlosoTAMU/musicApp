@@ -70,6 +70,9 @@ export interface TrackMeta {
   deleted?: boolean;     // revivable tombstone: re-mirroring the same yt revives the doc
   metaAt?: unknown;      // serverTimestamp of the last metadata write
   metaBy?: string;       // device id of the last metadata writer
+  /** Guessed or user-edited title/artists (songMeta.ts SongWire). Absent on
+   *  docs written before the song guesser. */
+  song?: unknown;
 }
 
 export const LEASE_TTL_MS = 45_000;

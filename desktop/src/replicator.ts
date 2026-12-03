@@ -27,6 +27,11 @@ export class Replicator {
   /** Called with yt-dlp's info after each down-sync download (song guesser). */
   onDownloaded?: (info: YtInfo) => Promise<unknown> | void;
 
+  /** Song metadata from another device's write to a canonical doc. */
+  onRemoteSong?: (yt: string, wire: unknown) => void;
+  /** This device's song metadata for a yt, as the doc's `song` field. */
+  songFor?: (yt: string) => unknown;
+
   /** Fired when crop metadata changes for the currently playing track. */
   onCropChanged?: (yt: string) => void;
 
@@ -87,6 +92,9 @@ export class Replicator {
         this.meta.set(ch.doc.id, m);
         if (m.yt && (prev?.cropStartMs !== m.cropStartMs || prev?.cropEndMs !== m.cropEndMs))
           this.onCropChanged?.(m.yt);
+        if (m.yt && m.song && !m.deleted && m.metaBy !== DEVICE_ID
+            && JSON.stringify(prev?.song) !== JSON.stringify(m.song))
+          this.onRemoteSong?.(m.yt, m.song);
         // Only live, yt-bearing tracks are fetchable. Tombstones are judged
         // per yt at pump time (a duplicate's tombstone must not cancel the
         // canonical doc's fetch).
@@ -125,6 +133,20 @@ export class Replicator {
     const id = this.canonical().get(yt);
     const m = id ? this.meta.get(id) : undefined;
     return m ? { startMs: m.cropStartMs, endMs: m.cropEndMs } : {};
+  }
+
+  /** Push this device's song metadata to the yt's canonical doc. No-op until
+   *  the doc exists (a fresh download is mirrored with `song` included). */
+  async pushSong(yt: string) {
+    const id = this.canonical().get(yt);
+    const wire = this.songFor?.(yt);
+    if (!this.uid || !id || !wire) return;
+    if (JSON.stringify(this.meta.get(id)?.song) === JSON.stringify(wire)) return;
+    try {
+      await updateDoc(doc(this.db, "users", this.uid, "library", id), {
+        song: wire, metaAt: serverTimestamp(), metaBy: DEVICE_ID,
+      });
+    } catch (e) { console.log(`[replicator] song push failed: ${yt}`, e); }
   }
 
   /** Push a crop window (null = uncropped) to the track's library doc — twin
@@ -328,6 +350,8 @@ export class Replicator {
         this.status = `Mirroring "${t.name}"…`; this.onChange?.();
         const m: TrackMeta = { name: t.name, folder: t.folder, ext, by: DEVICE_ID };
         if (t.yt) m.yt = t.yt;
+        const song = t.yt ? this.songFor?.(t.yt) : undefined;
+        if (song) m.song = song;
         await setDoc(doc(this.db, "users", this.uid, "library", t.id), {
           ...m, at: serverTimestamp(),
           deleted: false, metaAt: serverTimestamp(), metaBy: DEVICE_ID,

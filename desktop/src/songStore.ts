@@ -3,7 +3,7 @@
 // read by the library rows. localStorage, like the replicator's shadow map:
 // it is per-machine state, the music folder stays plain audio files.
 import { resolveSong, artistCounts, artistKey, lrclibCandidates, lrclibMatches,
-  SongMeta, LrclibCheck, SHOW_THRESHOLD } from "./songMeta";
+  SongMeta, LrclibCheck, SHOW_THRESHOLD, SongWire, songToWire, songFromWire, pickSong, sameSong } from "./songMeta";
 import type { YtInfo } from "./download";
 
 export interface StoredSong extends SongMeta {
@@ -19,6 +19,8 @@ type Fetch = (url: string, init?: { headers?: Record<string, string> }) =>
 
 export class SongStore {
   private map: Record<string, StoredSong> = {};
+  /** A local guess or edit changed `yt` — ui.ts pushes it to the library doc. */
+  onLocalChange?: (yt: string) => void;
 
   constructor(private storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
               private fetcher: Fetch = (u, i) => fetch(u, i)) {
@@ -65,8 +67,15 @@ export class SongStore {
     const meta = resolveSong({ ytTitle: info.title, ytArtists: info.artists, ytTrack: info.track,
       channel: info.channel, titleHint: info.titleHint }, { knownArtists: known, lrclib });
     const stored: StoredSong = { ...meta, ytTitle: info.title, channel: info.channel ?? null };
+    // A value another device already synced may be better (higher score).
+    // Keep it, but record the LRCLIB result so `needs` stops asking.
+    if (prev && pickSong(prev, stored) === "local") {
+      if (!prev.lrclib && lrclib) { prev.lrclib = lrclib; this.save(); }
+      return prev;
+    }
     this.map[info.id] = stored;
     this.save();
+    if (!sameSong(prev, stored)) this.onLocalChange?.(info.id);
     return stored;
   }
 
@@ -119,6 +128,26 @@ export class SongStore {
       feat: edit.feat ?? prev?.feat ?? [], version: edit.version ?? prev?.version ?? null,
       src: "user", score: 100, ytTitle: prev?.ytTitle ?? edit.title, channel: prev?.channel ?? null };
     this.save();
+    this.onLocalChange?.(yt);
+  }
+
+  /** The doc field for a yt, or undefined when nothing is known. */
+  wireFor(yt: string): SongWire | undefined {
+    const s = this.map[yt];
+    return s ? songToWire(s) : undefined;
+  }
+
+  /** Another device's value arrived. Keeps whichever pickSong prefers;
+   *  returns true when the stored value changed (caller rerenders). */
+  applyRemote(yt: string, wire: unknown): boolean {
+    const incoming = songFromWire(wire);
+    if (!incoming) return false;
+    const prev = this.map[yt];
+    if (pickSong(prev, incoming) === "local" || sameSong(prev, incoming)) return false;
+    this.map[yt] = { ...incoming, ytTitle: incoming.ytTitle || prev?.ytTitle || "",
+      channel: incoming.channel ?? prev?.channel ?? null, lrclib: prev?.lrclib ?? null };
+    this.save();
+    return true;
   }
 
   /** Every artist key known to the store, for search. */
@@ -131,4 +160,19 @@ export class SongStore {
   }
 
   private save() { this.storage.setItem(KEY, JSON.stringify(this.map)); }
+}
+
+/** Song Info wording — twin of SongInfoSheet.provenance / confidenceText. */
+export function provenanceText(m: Pick<SongMeta, "src" | "lrclib">): string {
+  if (m.src === "user") return "You";
+  if (m.src === "ytm") return "YouTube Music";
+  const c = m.lrclib;
+  const hi = c ? Math.max(c.ab, c.ba) : 0, lo = c ? Math.min(c.ab, c.ba) : 0;
+  return c && hi >= 3 && hi >= 3 * lo ? "Video title, checked with LRCLIB" : "Video title";
+}
+
+export function confidenceText(score: number): string {
+  if (score >= 85) return "High";
+  if (score >= SHOW_THRESHOLD) return "Medium";
+  return "Low. The library shows the video title until you check it.";
 }

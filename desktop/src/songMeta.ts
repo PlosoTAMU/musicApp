@@ -274,3 +274,51 @@ export function artistCounts(metas: Iterable<Pick<SongMeta, "artists">>): Map<st
   }
   return m;
 }
+
+// ── Cloud wire format (library doc field `song`) ────────────────────────
+// Compact keys; twin of SongMeta.wire / SongMeta(wire:) in Swift.
+
+export interface SongWire {
+  t: string; a: string[]; f?: string[]; v?: string | null;
+  src: SongSource; s: number; yt?: string | null; ch?: string | null;
+}
+
+export function songToWire(m: SongMeta & { ytTitle?: string | null; channel?: string | null }): SongWire {
+  const w: SongWire = { t: m.title, a: m.artists, src: m.src, s: m.score };
+  if (m.feat.length) w.f = m.feat;
+  if (m.version) w.v = m.version;
+  if (m.ytTitle) w.yt = m.ytTitle;
+  if (m.channel) w.ch = m.channel;
+  return w;
+}
+
+export function songFromWire(w: unknown): (SongMeta & { ytTitle: string; channel: string | null }) | null {
+  const o = w as Partial<SongWire> | null;
+  if (!o || typeof o.t !== "string" || !Array.isArray(o.a) || typeof o.s !== "number") return null;
+  const src: SongSource = o.src === "user" || o.src === "ytm" ? o.src : "parse";
+  const strs = (x: unknown) => Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : [];
+  return { title: o.t, artists: strs(o.a), feat: strs(o.f), version: typeof o.v === "string" ? o.v : null,
+    src, score: Math.max(0, Math.min(100, Math.round(o.s))),
+    ytTitle: typeof o.yt === "string" ? o.yt : "", channel: typeof o.ch === "string" ? o.ch : null };
+}
+
+/** Which of a local and an incoming (cloud) value to keep. A user edit beats
+ *  any guess; between two user edits the incoming one is newer (the doc is
+ *  last-writer-wins); between two guesses the higher score wins, ties go to
+ *  the incoming value, so every device converges on the same answer. */
+export function pickSong<T extends Pick<SongMeta, "src" | "score">>(local: T | null | undefined,
+                                                                    incoming: T | null | undefined): "local" | "incoming" {
+  if (!incoming) return "local";
+  if (!local) return "incoming";
+  const lu = local.src === "user", iu = incoming.src === "user";
+  if (lu !== iu) return lu ? "local" : "incoming";
+  if (lu) return "incoming";
+  return incoming.score >= local.score ? "incoming" : "local";
+}
+
+/** True when two values say the same thing (so no write is needed). */
+export function sameSong(a: SongMeta | null | undefined, b: SongMeta | null | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  const j = (m: SongMeta) => JSON.stringify([m.title, m.artists, m.feat, m.version ?? null, m.src, m.score]);
+  return j(a) === j(b);
+}

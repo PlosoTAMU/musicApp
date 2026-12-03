@@ -405,6 +405,7 @@ final class LibraryReplicator {
             if let yt = d.videoID { doc["yt"] = yt }
             if let s = d.cropStartTime { doc["cropStartMs"] = Int(s * 1000) }
             if let e = d.cropEndTime { doc["cropEndMs"] = Int(e * 1000) }
+            if let song = d.songMeta { doc["song"] = song.wire }
             try await docRef.setData(doc)
 
             markUploaded(id)
@@ -438,11 +439,17 @@ final class LibraryReplicator {
         ]
         f["cropStartMs"] = d.cropStartTime.map { Int($0 * 1000) } ?? FieldValue.delete()
         f["cropEndMs"] = d.cropEndTime.map { Int($0 * 1000) } ?? FieldValue.delete()
+        if let song = d.songMeta { f["song"] = song.wire }
         return f
     }
 
     func pushMeta(for d: Download) {
         guard let yt = d.videoID, let ref = docRef(forYT: yt) else { return }
+        // Song-only change whose value the doc already holds: skip the write.
+        if let m = metaForYt(yt), m.name == d.name,
+           m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }),
+           m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }),
+           let song = d.songMeta, song.sameValue(as: m.song) { return }
         Task { try? await ref.setData(self.metaFields(for: d), merge: true) }
     }
 

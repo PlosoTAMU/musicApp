@@ -400,7 +400,7 @@ struct GhostQueueRow: View {
                 )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(ref.name)
+                Text(SongDisplay.title(ref.id, fallback: ref.name))
                     .font(Theme.body(15, weight: .medium))
                     .foregroundColor(Theme.boneDim)
                     .lineLimit(1)
@@ -461,12 +461,12 @@ struct QueueTrackRow: View {
                 .frame(width: 46, height: 46)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.name)
+                    Text(SongDisplay.title(track.id, fallback: track.name))
                         .font(Theme.body(15, weight: isPlaying ? .bold : .medium))
                         .foregroundColor(isPlaying ? Theme.emberLight : (isPrevious ? Theme.boneDim : Theme.bone))
                         .lineLimit(1)
 
-                    Text(track.folderName)
+                    Text(SongDisplay.artist(track.id) ?? track.folderName)
                         .font(Theme.caption(11))
                         .foregroundColor(Theme.boneFaint)
                         .lineLimit(1)

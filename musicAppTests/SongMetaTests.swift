@@ -137,3 +137,46 @@ extension SongMetaTests {
         XCTAssertEqual(try! JSONDecoder().decode(Download.self, from: enc).songMeta, d.songMeta)
     }
 }
+
+extension SongMetaTests {
+    /// Twin of the "Wire format + merge rule" block in songMeta.test.ts.
+    func testWireAndMerge() {
+        let raw = "Clean Bandit - Rockabye (feat. Sean Paul & Anne-Marie) [Official Video]"
+        let m = SongGuesser.resolve(RawSongInfo(ytTitle: raw, channel: "Clean Bandit"))
+        let w = m.wire
+        XCTAssertEqual(w["t"] as? String, "Rockabye")
+        XCTAssertEqual(w["a"] as? [String], ["Clean Bandit"])
+        XCTAssertEqual(w["f"] as? [String], ["Sean Paul", "Anne-Marie"])
+        XCTAssertEqual(w["s"] as? Int, 90)
+        XCTAssertEqual(w["src"] as? String, "parse")
+        XCTAssertEqual(w["ch"] as? String, "Clean Bandit")
+        XCTAssertNil(w["v"])
+        let back = SongMeta(wire: w)
+        XCTAssertTrue(back?.sameValue(as: m) == true)
+        XCTAssertNil(SongMeta(wire: ["t": 1]))
+        XCTAssertNil(SongMeta(wire: nil))
+        let clamped = SongMeta(wire: ["t": "x", "a": [], "s": 400, "src": "weird"])
+        XCTAssertEqual(clamped?.score, 100); XCTAssertEqual(clamped?.src, .parse)
+        // Firestore hands numbers back as NSNumber / Int64.
+        XCTAssertEqual(SongMeta(wire: ["t": "x", "a": ["y"], "s": NSNumber(value: 85.0), "src": "ytm"])?.score, 85)
+
+        func g(_ src: SongSource, _ score: Int) -> SongMeta {
+            SongMeta(title: "t", artists: [], feat: [], version: nil, src: src, score: score)
+        }
+        XCTAssertEqual(SongMeta.pick(local: g(.user, 100), incoming: g(.parse, 95)), .local)
+        XCTAssertEqual(SongMeta.pick(local: g(.parse, 95), incoming: g(.user, 100)), .incoming)
+        XCTAssertEqual(SongMeta.pick(local: g(.user, 100), incoming: g(.user, 100)), .incoming)
+        XCTAssertEqual(SongMeta.pick(local: g(.parse, 90), incoming: g(.parse, 70)), .local)
+        XCTAssertEqual(SongMeta.pick(local: g(.parse, 70), incoming: g(.parse, 90)), .incoming)
+        XCTAssertEqual(SongMeta.pick(local: g(.parse, 70), incoming: g(.parse, 70)), .incoming)
+        XCTAssertEqual(SongMeta.pick(local: nil, incoming: g(.parse, 1)), .incoming)
+        XCTAssertEqual(SongMeta.pick(local: g(.parse, 1), incoming: nil), .local)
+    }
+
+    func testTrackMetaParsesSong() {
+        let tm = TrackMeta(dict: ["name": "n", "folder": "", "ext": "m4a", "by": "d",
+                                  "song": ["t": "Halo", "a": ["Beyoncé"], "src": "parse", "s": 90]])
+        XCTAssertEqual(tm?.song?.title, "Halo")
+        XCTAssertNil(TrackMeta(dict: ["name": "n", "folder": "", "ext": "m4a", "by": "d"])?.song)
+    }
+}
