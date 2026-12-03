@@ -48,6 +48,7 @@ final class LibraryReplicator {
     private var droppedYTs: Set<String> = []        // such fetches, landed and being removed
     private var landedYTs: Set<String> = []         // yt ids with a local record (pending deletion too)
     private var latestDownloads: [Download] = []    // the library as of now (no debounce)
+    private var heldTombstones: Set<String> = []    // seen only in a cached snapshot so far
     private var downFails: [String: Int] = [:]         // yt id → attempts
     private var processedFailures: Set<UUID> = []
     private var localNames: Set<String> = []            // normalized names, for hasLocally()
@@ -150,13 +151,16 @@ final class LibraryReplicator {
         downQueuedYT.removeAll()
         downloadingYT.removeAll()
         tombstonedWhileFetching.removeAll()
+        heldTombstones.removeAll()
         droppedYTs.removeAll()
         downFails.removeAll()
         processedFailures.removeAll()
         snapshotReady = false
         listener?.remove()
         listener = db.collection("users").document(uid).collection("library")
-            .addSnapshotListener { [weak self] snap, _ in
+            // Metadata changes too: a cached snapshot is confirmed by one that
+            // may change nothing but isFromCache, and deletions wait for it.
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snap, _ in
                 guard let snap else { return }
                 Task { @MainActor in self?.handleSnapshot(snap) }
             }
@@ -179,6 +183,7 @@ final class LibraryReplicator {
         downQueuedYT.removeAll()
         downloadingYT.removeAll()
         tombstonedWhileFetching.removeAll()
+        heldTombstones.removeAll()
         droppedYTs.removeAll()
         downFails.removeAll()
         processedFailures.removeAll()
@@ -231,6 +236,9 @@ final class LibraryReplicator {
 
     @MainActor
     private func handleSnapshot(_ snap: QuerySnapshot) {
+        // From the offline cache: maybe stale (a track revived elsewhere
+        // since). Nothing is deleted or seeded until the server confirms.
+        let confirmed = !snap.metadata.isFromCache
         var touchedYts = Set<String>()
         for change in snap.documentChanges {
             let id = change.document.documentID
@@ -282,29 +290,10 @@ final class LibraryReplicator {
                 // apply the deletion locally unless we authored it (echo).
                 downQueue.removeAll { $0.yt == yt }
                 downQueuedYT.remove(yt)
-                // Who deleted it, not who last wrote metadata: a rename or
-                // song edit from here can land on another device's tombstone.
-                // (Tombstones from older builds have no deletedBy.)
-                // The latest tombstone decides (an older duplicate can still
-                // name this device from an earlier delete).
-                let latest = tombstoneDocId(forYT: yt).flatMap { meta[$0] }
-                let authoredHere = latest.map { ($0.deletedBy ?? $0.metaBy) == SyncDevice.id } ?? false
-                if !authoredHere {
-                    if downloadingYT.contains(yt) {
-                        if landedYTs.contains(yt) {
-                            // Landed, not yet reported (2 s debounce): the
-                            // deletion below removes it, and the slot frees.
-                            downloadingYT.remove(yt)
-                        } else {
-                            // Still fetching (can't be cancelled): drop the
-                            // result when it lands instead of reviving the doc.
-                            tombstonedWhileFetching.insert(yt)
-                        }
-                    }
-                    applyDeletion(yt)
-                }
+                if confirmed { applyTombstone(yt) } else { heldTombstones.insert(yt) }
                 continue
             }
+            heldTombstones.remove(yt)
 
             if hasLocally(m) {
                 // Metadata (rename/crop/folder) for a track we have — apply
@@ -316,14 +305,42 @@ final class LibraryReplicator {
                 downQueuedYT.insert(yt)
             }
         }
+        guard confirmed else { return }
+        // Tombstones a cached snapshot showed: apply those the server still has.
+        for yt in heldTombstones where metaByYt[yt] == nil && !(docsByYt[yt] ?? []).isEmpty { applyTombstone(yt) }
+        heldTombstones.removeAll()
         let firstSnapshot = !snapshotReady
         snapshotReady = true
         pumpDownloads()
-        // The initial snapshot is in: the upload backlog can now dedupe
-        // against real cloud state instead of an empty map.
-        // The library may have settled before sign-in (when enqueueMissing
-        // had no home to fill): queue it now.
+        // The initial server-confirmed snapshot is in: the upload backlog can
+        // now dedupe against real cloud state. The library may have settled
+        // before sign-in (when enqueueMissing had no home to fill): queue it.
         if firstSnapshot { enqueueMissing(latestDownloads) }
+    }
+
+    /// Only tombstones remain for this yt: apply the deletion locally unless
+    /// this device wrote it (echo).
+    @MainActor
+    private func applyTombstone(_ yt: String) {
+        // Who deleted it, not who last wrote metadata: a rename or song edit
+        // from here can land on another device's tombstone. (Tombstones from
+        // older builds have no deletedBy.) The latest tombstone decides (an
+        // older duplicate can still name this device from an earlier delete).
+        let latest = tombstoneDocId(forYT: yt).flatMap { meta[$0] }
+        let authoredHere = latest.map { ($0.deletedBy ?? $0.metaBy) == SyncDevice.id } ?? false
+        guard !authoredHere else { return }
+        if downloadingYT.contains(yt) {
+            if landedYTs.contains(yt) {
+                // Landed, not yet reported (2 s debounce): the deletion below
+                // removes it, and the slot frees.
+                downloadingYT.remove(yt)
+            } else {
+                // Still fetching (can't be cancelled): drop the result when it
+                // lands instead of reviving the doc.
+                tombstonedWhileFetching.insert(yt)
+            }
+        }
+        applyDeletion(yt)
     }
 
     private func hasLocally(_ m: TrackMeta) -> Bool {
@@ -434,6 +451,9 @@ final class LibraryReplicator {
     private func upload(_ d: Download) async {
         guard !uid.isEmpty else { return }
         let id = d.id.uuidString
+        // Deleted here (or by another device's tombstone, applied here) since
+        // it was queued: never mirror or revive it.
+        guard latestDownloads.contains(where: { $0.id == d.id && !$0.pendingDeletion }) else { return }
 
         // Already mirrored under a DIFFERENT doc id — e.g. this file just
         // arrived via down-sync (which mints a fresh local UUID). If the match
@@ -446,13 +466,13 @@ final class LibraryReplicator {
                 if let liveId = metaByYt[yt] { return liveId }
                 if let tombstoneId = tombstoneDocId(forYT: yt) { return tombstoneId }
             }
-            return metaByNormName[name]
+            // By name only when the YouTube ids can't conflict: a different
+            // video with the same title must not revive or claim this doc.
+            guard let byName = metaByNormName[name], let m = meta[byName] else { return nil }
+            if let mine = d.videoID, let theirs = m.yt, mine != theirs { return nil }
+            return byName
         }()
         if let docId = matchDocId, let m = meta[docId] {
-            // Queued before a deletion (another device's, applied here since):
-            // the record is gone, so this is not a manual re-download.
-            let stillHere = latestDownloads.contains { $0.id == d.id && !$0.pendingDeletion }
-            if m.deleted, !stillHere { return }
             if m.deleted {
                 let ref = db.collection("users").document(uid)
                     .collection("library").document(docId)

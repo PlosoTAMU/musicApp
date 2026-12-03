@@ -293,7 +293,8 @@ final class PlayHistory {
     var account: String { uid }
 
     /// Closed segments not uploaded yet (Stats shows them right away).
-    func pendingSegments() -> [PlaySegment] { queue.filter { mine($0) } }
+    /// (Not one removed while uploading: it stays queued only for its write.)
+    func pendingSegments() -> [PlaySegment] { queue.filter { mine($0) && !dropAfterUpload.contains($0.id) } }
 
     /// Song Stats "Remove a play" for segments not uploaded yet: drop them
     /// from the queue and mark them sent so a replay never queues them again.
