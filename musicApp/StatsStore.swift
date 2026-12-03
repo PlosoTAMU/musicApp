@@ -253,7 +253,8 @@ final class StatsStore: ObservableObject {
         guard !uid.isEmpty else { return }
         let col = Firestore.firestore().collection("users").document(uid).collection("plays")
         for id in listen.ids {
-            guard let docId = docOfSegment[id] else { continue }
+            // Read from its doc, or shown from the queue and uploaded since.
+            guard let docId = docOfSegment[id] ?? PlayHistory.shared.uploadedDoc(id) else { continue }
             col.document(docId).updateData(["e.\(id)": FieldValue.delete(), "x.\(id)": true])
         }
         docCache = [:]

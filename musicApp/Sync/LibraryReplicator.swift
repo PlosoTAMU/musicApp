@@ -108,6 +108,13 @@ final class LibraryReplicator {
                 self.localNames = Set(list.map { Self.normalize($0.name) })
                 self.landedYTs = Set(list.compactMap(\.videoID))
                 self.retireTombstonedFetches()
+                // Any other fetch that landed frees its slot now, not after
+                // the 2 s debounce (which more local edits can keep pushing).
+                let landed = self.downloadingYT.intersection(self.landedYTs)
+                if !landed.isEmpty {
+                    self.downloadingYT.subtract(landed)
+                    DispatchQueue.main.async { [weak self] in self?.pumpDownloads() }
+                }
             }
             .store(in: &bag)
 
@@ -387,12 +394,14 @@ final class LibraryReplicator {
         for yt in tombstonedWhileFetching where landedYTs.contains(yt) {
             tombstonedWhileFetching.remove(yt)
             downloadingYT.remove(yt)
-            let revived = metaByYt[yt] != nil
-            if !revived { droppedYTs.insert(yt) }
-            // Next turn: this runs inside the downloads publisher.
+            guard metaByYt[yt] == nil else { continue }   // revived meanwhile: keep it
+            droppedYTs.insert(yt)
+            // Next turn (this runs inside the downloads publisher), checked
+            // again: a revival can arrive in between.
             DispatchQueue.main.async { [weak self] in
-                if !revived { self?.applyDeletion(yt) }
-                self?.pumpDownloads()
+                guard let self else { return }
+                if self.metaByYt[yt] == nil { self.applyDeletion(yt) } else { self.droppedYTs.remove(yt) }
+                self.pumpDownloads()
             }
         }
     }
@@ -435,6 +444,11 @@ final class LibraryReplicator {
                 var f = metaFields(for: d, cloudSong: m.song)
                 f["deletedBy"] = FieldValue.delete()   // live again: no deleter
                 try? await ref.setData(f, mergeFields: Array(f.keys))
+            } else if let yt = d.videoID, let live = metaForYt(yt) {
+                // Already in the cloud (a synced download landing, say): take
+                // its name, crop and song now. A correction made elsewhere
+                // before this device fetched the file isn't sent again.
+                await MainActor.run { applyMeta(yt, live) }
             }
             markUploaded(id)
             return

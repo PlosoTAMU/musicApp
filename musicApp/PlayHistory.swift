@@ -128,6 +128,7 @@ final class PlayHistory {
         listener?.remove()
         self.uid = uid
         parts = [:]
+        uploadedTo = [:]
         // Hold uploads until this account's settings arrive: a "Delete
         // history" made on another device while this one was offline must
         // drop the plays queued here before any of them upload.
@@ -160,6 +161,10 @@ final class PlayHistory {
 
     private var settingsReady = false
     private var dropAfterUpload: Set<String> = []
+    /// Plays doc each segment uploaded to (this run, this home): Song Stats
+    /// can then remove a play it still shows from the pending queue.
+    private var uploadedTo: [String: String] = [:]
+    func uploadedDoc(_ id: String) -> String? { uploadedTo[id] }
 
     /// "Forget home": the listen in progress ends here, in this home.
     func detach() { logger.stop(); listener?.remove(); listener = nil; uid = "" }
@@ -210,6 +215,7 @@ final class PlayHistory {
             guard let self else { return done(false) }
             if err == nil, self.uid == owner {   // counts belong to the home written to
                 self.bump(month, size)
+                self.uploadedTo[seg.id] = ref.documentID
                 // Removed (Song Stats) while it was uploading: tombstone it now.
                 if self.dropAfterUpload.remove(seg.id) != nil {
                     ref.updateData(["e.\(seg.id)": FieldValue.delete(), "x.\(seg.id)": true])
