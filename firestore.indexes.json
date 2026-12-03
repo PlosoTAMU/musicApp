@@ -1,0 +1,15 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "plays",
+      "fieldPath": "e",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "plays",
+      "fieldPath": "x",
+      "indexes": []
+    }
+  ]
+}

@@ -10,6 +10,9 @@ import SwiftUI
 /// nowplaying, songinfo, songedit, songinfo-low (a song shown by its video
 /// title). Optional `-PulsorSong <substring>` picks the song by video title.
 ///
+/// Also: nowplaying-fx (effects on), queue (8 songs, 3 already played),
+/// playlists (three seeded playlists).
+///
 /// Stats screens read Documents/plays-sample.json (copied in by
 /// ci/screenshots.sh), with "now" fixed at Dec 3 2026 noon Chicago:
 /// stats, stats-lower, stats-sound, stats-effects, stats-song, stats-history,
@@ -23,6 +26,7 @@ struct DebugScreens: ViewModifier {
     @Binding var showNowPlaying: Bool
     var statsStore: StatsStore? = nil
     var tab: Binding<Int>? = nil
+    var playlistManager: PlaylistManager? = nil
     @State private var sheet: Sheet?
 
     enum Sheet: Identifiable {
@@ -111,6 +115,40 @@ struct DebugScreens: ViewModifier {
             if let d = pick(low: true) { sheet = .info(d) }
         case "songedit":
             if let d = pick(low: false) { sheet = .edit(d) }
+        case "nowplaying-fx":
+            if let d = pick(low: false) {
+                play(d)
+                audioPlayer.playbackSpeed = 0.8
+                audioPlayer.reverbAmount = 40
+                audioPlayer.effectsBypass = false
+                showNowPlaying = true
+            }
+        case "queue":
+            // 8 songs: play the first, queue 7, skip ahead 3 so the queue
+            // shows history above Now playing.
+            let songs = downloadManager.sortedDownloads.filter { $0.displayArtist != nil }.prefix(8)
+            guard let first = songs.first else { return }
+            play(first)
+            for d in songs.dropFirst() {
+                audioPlayer.addToQueue(Track(id: d.id, name: d.name, url: d.url, folderName: "YouTube",
+                                             cropStartTime: d.cropStartTime, cropEndTime: d.cropEndTime))
+            }
+            Task {
+                for _ in 0..<3 {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    audioPlayer.next()
+                }
+                tab?.wrappedValue = 2
+            }
+        case "playlists":
+            guard let pm = playlistManager else { return }
+            let all = downloadManager.sortedDownloads
+            for (name, range) in [("Late night", 0..<12), ("Gym", 12..<40), ("Two songs", 40..<42)]
+            where !pm.playlists.contains(where: { $0.name == name }) && all.count >= range.upperBound {
+                let p = pm.createPlaylist(name: name)
+                for d in all[range] { pm.addToPlaylist(p.id, downloadID: d.id) }
+            }
+            tab?.wrappedValue = 1
         case let s where s.hasPrefix("stats") || s.hasPrefix("rewind"):
             runStats(s)
         default:

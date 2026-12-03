@@ -251,7 +251,8 @@ struct ContentView: View {
         }
         #if DEBUG
         .modifier(DebugScreens(audioPlayer: audioPlayer, downloadManager: downloadManager,
-                               showNowPlaying: $showNowPlaying, statsStore: statsStore, tab: $tab))
+                               showNowPlaying: $showNowPlaying, statsStore: statsStore, tab: $tab,
+                               playlistManager: playlistManager))
         #endif
         // Library changed (download finished, rename, delete) → refresh Siri's
         // song vocabulary. Launch-only registration meant a song downloaded
