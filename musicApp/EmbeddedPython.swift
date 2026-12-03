@@ -239,7 +239,14 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
     private func compressAudio(inputURL: URL, title: String, outputDir: URL) throws -> URL {
         // Create safe filename from title
         let safeTitle = title.sanitizedForFilename()
-        let outputURL = outputDir.appendingPathComponent("\(safeTitle).m4a")
+        var outputURL = outputDir.appendingPathComponent("\(safeTitle).m4a")
+        // Another recording (a different video with the same title, or the
+        // old copy a redownload replaces) already has this name: -y would
+        // overwrite its audio. Add the video id (the input's file name).
+        if FileManager.default.fileExists(atPath: outputURL.path) {
+            let tag = inputURL.deletingPathExtension().lastPathComponent
+            outputURL = outputDir.appendingPathComponent("\(safeTitle) [\(tag)].m4a")
+        }
         
         print("📄 [compressAudio] Compressing: \(inputURL.path)")
         print("📄 [compressAudio] Output: \(outputURL.path)")

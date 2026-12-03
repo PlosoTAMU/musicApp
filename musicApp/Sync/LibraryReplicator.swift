@@ -507,8 +507,10 @@ final class LibraryReplicator {
                 markUploaded(id)
                 return
             }
-            // Deleted while the lookup ran (no doc existed for pushTombstone).
-            guard isHere(d) else { return }
+            // Deleted while the lookup ran (no doc existed for pushTombstone);
+            // else written from the record as it is now (an edit made during
+            // the lookup found no doc for pushMeta).
+            guard isHere(d), let d = latestDownloads.first(where: { $0.id == d.id }) else { return }
 
             // Metadata only — the yt id is the source of truth; receiving
             // devices run their own yt-dlp download from it.
@@ -524,13 +526,20 @@ final class LibraryReplicator {
             if let e = d.cropEndTime { doc["cropEndMs"] = Int(e * 1000) }
             if let song = d.songMeta { doc["song"] = song.wire }
             try await docRef.setData(doc)
-            // Deleted while the write ran: tombstone what was just created.
-            if !isHere(d) {
+            markUploaded(id)
+            if let now = latestDownloads.first(where: { $0.id == d.id }) {
+                // Edited while the write ran: send the edit. (Pending deletion
+                // is left alone: Undo keeps it; the confirmed delete's
+                // trackDeleted tombstones the doc, which is indexed by now.)
+                if now.name != d.name || now.cropStartTime != d.cropStartTime || now.cropEndTime != d.cropEndTime
+                    || !(now.songMeta?.sameValue(as: d.songMeta) ?? (d.songMeta == nil)) {
+                    pushMeta(for: now)
+                }
+            } else {
+                // Deleted for good while the write ran: tombstone what was just created.
                 try? await docRef.setData(["deleted": true, "deletedBy": SyncDevice.id,
                                            "metaAt": FieldValue.serverTimestamp(), "metaBy": SyncDevice.id], merge: true)
             }
-
-            markUploaded(id)
             print("☁️ [Replicator] Mirrored \(d.name)")
         } catch {
             // Left unmarked — retried on the next downloads change or app launch.
