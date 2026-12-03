@@ -168,7 +168,7 @@ final class PlayHistory {
     /// tombstoned or shown never to have received it: [segment id: "uid|month"].
     private static let removalsKey = "pulsor.history.removals.v1"
     private var removals: [String: String] =
-        UserDefaults.standard.dictionary(forKey: Self.removalsKey) as? [String: String] ?? [:]
+        UserDefaults.standard.dictionary(forKey: PlayHistory.removalsKey) as? [String: String] ?? [:]
     private func saveRemovals() { UserDefaults.standard.set(removals, forKey: Self.removalsKey) }
     /// Plays doc each segment uploaded to (this run, this home): Song Stats
     /// can then remove a play it still shows from the pending queue.
