@@ -310,6 +310,7 @@ final class PlayHistory {
         let text = queue.map { JournalOp.close($0).line + "\n" }.joined()
         try? text.write(to: file, atomically: true, encoding: .utf8)
         bytes = text.utf8.count
+        logger.rejournal()   // a post-cut listen still recording
     }
 
     /// Writes history settings (merged into users/{uid}/meta/settings).

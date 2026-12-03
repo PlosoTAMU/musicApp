@@ -111,13 +111,17 @@ final class RewindModel: ObservableObject {
         let at = store.nowMs
         let used = PlayHistory.shared.settings.clearedAt   // the cut these plays are filtered by
         let target = write ? recapDoc : nil                 // the home it is computed for
+        let reads = store.unconfirmedReads
         let st = await store.compute(period)
         var songs: [String: ShownSong] = [:]
         for s in st.topSongs.prefix(25) { let d = store.display(s.k); songs[s.k] = ShownSong(title: d.title, artist: d.artist) }
         shown = songs
         fromSnapshot = false
         apply(st)
-        if let doc = target, let home = doc.parent.parent, home.documentID == PlayHistory.shared.account {
+        // Only from server-confirmed reads: partial or cached totals may be
+        // shown but never become the snapshot later opens trust.
+        if let doc = target, let home = doc.parent.parent, home.documentID == PlayHistory.shared.account,
+           store.unconfirmedReads == reads {
             let settingsRef = home.collection("meta").document("settings")
             let data: [String: Any] = ["stats": st.json, "at": at, "cut": used,
                                        "songs": songs.mapValues { ["t": $0.title, "a": $0.artist] }]

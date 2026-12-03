@@ -146,6 +146,14 @@ export class PlayLogger {
 
   /** The listen id the owner publishes in PlaybackState (spec §2.4). */
   get lid(): string | null { return this.s?.head.lid ?? null; }
+  /** The journal was rewritten without the open listen: write its checkpoint
+   *  again now (it may stay paused, with no tick to do it). */
+  rejournal() {
+    if (!this.s) return;
+    const seg = this.s.snapshot(this.d.now());
+    if (seg.wall >= MIN_WALL) { this.lastCp = seg.wall; this.d.write({ op: "cp", seg }); }
+  }
+
   /** Start (UTC ms) of the listen being recorded, if any. */
   get openStart(): number | null { return this.s?.head.t ?? null; }
 

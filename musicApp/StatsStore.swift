@@ -24,6 +24,9 @@ final class StatsStore: ObservableObject {
 
     private var docCache: [String: [(id: String, data: [String: Any])]] = [:]
     private var cacheUid = ""
+    /// Bumped when a month read failed or came from the offline cache:
+    /// such totals may be shown but not saved as a settled Rewind.
+    private(set) var unconfirmedReads = 0
     private var docOfSegment: [String: String] = [:]
 
     init(downloads: DownloadManager) {
@@ -105,16 +108,21 @@ final class StatsStore: ObservableObject {
         guard !uid.isEmpty else { return [] }
         let col = Firestore.firestore().collection("users").document(uid).collection("plays")
         var out: [(id: String, data: [String: Any])] = []
+        var confirmed = true
         for part in 0..<20 {
             let id = PlayLog.docId(month: month, part: part)
-            guard let snap = try? await col.document(id).getDocument(), snap.exists, let data = snap.data() else { break }
+            guard let snap = try? await col.document(id).getDocument() else { confirmed = false; break }
+            // From the offline cache: maybe incomplete or out of date.
+            if snap.metadata.isFromCache { confirmed = false }
+            guard snap.exists, let data = snap.data() else { break }
             out.append((id, data))
         }
         // Switched homes while reading: this belongs to the old one.
         guard PlayHistory.shared.account == uid else { return [] }
+        if !confirmed { unconfirmedReads += 1 }
         // The current month keeps changing (uploads leave the pending queue
-        // and land here): never cache it.
-        if month != PlayLog.monthKey(nowMs) { docCache[month] = out }
+        // and land here): never cache it. Nor a read the server didn't confirm.
+        if confirmed, month != PlayLog.monthKey(nowMs) { docCache[month] = out }
         return out
     }
 

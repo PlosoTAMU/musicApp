@@ -292,6 +292,14 @@ final class PlayLogger {
         if Double(seg.wall - lastCp) >= PlayLog.checkpointMs { lastCp = seg.wall; d.write(.cp(seg)) }
     }
 
+    /// The journal was rewritten without the open listen: write its
+    /// checkpoint again now (it may stay paused, with no tick to do it).
+    func rejournal() {
+        guard let cur = s else { return }
+        let seg = cur.snapshot(d.now())
+        if Double(seg.wall) >= PlayLog.minWall { lastCp = seg.wall; d.write(.cp(seg)) }
+    }
+
     func checkpoint() {
         guard let cur = s else { return }
         let seg = cur.snapshot(d.now())

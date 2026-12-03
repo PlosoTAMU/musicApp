@@ -44,6 +44,7 @@ final class LibraryReplicator {
     // the same launch-freeze shape F9 fixed elsewhere (sync-audit-4 M8).
     private var downQueuedYT: Set<String> = []
     private var downloadingYT: Set<String> = []        // in-flight yt ids (≤1 at a time)
+    private var tombstonedWhileFetching: Set<String> = []  // deleted elsewhere mid-download
     private var downFails: [String: Int] = [:]         // yt id → attempts
     private var processedFailures: Set<UUID> = []
     private var localNames: Set<String> = []            // normalized names, for hasLocally()
@@ -134,6 +135,7 @@ final class LibraryReplicator {
         downQueue.removeAll()
         downQueuedYT.removeAll()
         downloadingYT.removeAll()
+        tombstonedWhileFetching.removeAll()
         downFails.removeAll()
         processedFailures.removeAll()
         snapshotReady = false
@@ -161,6 +163,7 @@ final class LibraryReplicator {
         downQueue.removeAll()
         downQueuedYT.removeAll()
         downloadingYT.removeAll()
+        tombstonedWhileFetching.removeAll()
         downFails.removeAll()
         processedFailures.removeAll()
         pendingUploads.removeAll()
@@ -266,11 +269,16 @@ final class LibraryReplicator {
                 // Who deleted it, not who last wrote metadata: a rename or
                 // song edit from here can land on another device's tombstone.
                 // (Tombstones from older builds have no deletedBy.)
-                let authoredHere = (docsByYt[yt] ?? []).contains {
-                    guard let m = meta[$0] else { return false }
-                    return (m.deletedBy ?? m.metaBy) == SyncDevice.id
+                // The latest tombstone decides (an older duplicate can still
+                // name this device from an earlier delete).
+                let latest = tombstoneDocId(forYT: yt).flatMap { meta[$0] }
+                let authoredHere = latest.map { ($0.deletedBy ?? $0.metaBy) == SyncDevice.id } ?? false
+                if !authoredHere {
+                    // A fetch already running can't be cancelled: drop its
+                    // result when it lands instead of reviving the doc.
+                    if downloadingYT.contains(yt) { tombstonedWhileFetching.insert(yt) }
+                    applyDeletion(yt)
                 }
-                if !authoredHere { applyDeletion(yt) }
                 continue
             }
 
@@ -340,8 +348,19 @@ final class LibraryReplicator {
 
     private func enqueueMissing(_ list: [Download]) {
         guard !uid.isEmpty else { return }
+        // An automatic download that finished after another device deleted
+        // the song (and nothing revived it meanwhile): remove it, don't
+        // upload it (that would revive the doc as a manual re-download).
+        var dropped = Set<String>()
+        for d in list {
+            guard let yt = d.videoID, tombstonedWhileFetching.contains(yt), downloadingYT.contains(yt) else { continue }
+            tombstonedWhileFetching.remove(yt)
+            if metaByYt[yt] == nil { dropped.insert(yt); applyDeletion(yt) }
+        }
         let done = uploadedIDs
-        pendingUploads = list.filter { !done.contains($0.id.uuidString) && !$0.pendingDeletion }
+        pendingUploads = list.filter {
+            !done.contains($0.id.uuidString) && !$0.pendingDeletion && !dropped.contains($0.videoID ?? "")
+        }
         // A yt id that just finished downloading is no longer "in flight".
         for d in list {
             if let yt = d.videoID { downloadingYT.remove(yt); downFails.removeValue(forKey: yt) }

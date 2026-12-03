@@ -222,6 +222,7 @@ export class PlayHistory {
     this.homeOf = Object.fromEntries(Object.entries(this.homeOf).filter(([id]) => kept.has(id))); this.saveHomes();
     const text = this.queue.map(seg => JSON.stringify({ op: "close", seg }) + "\n").join("");
     if (this.file) { fs.writeFileSync(this.file, text); this.bytes = Buffer.byteLength(text); }
+    this.logger.rejournal();   // a post-cut listen still recording
   }
 
   /** Signed-in uid ("" when not connected). */
