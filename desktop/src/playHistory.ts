@@ -4,7 +4,7 @@
 // users/{uid}/meta/settings. Twin of musicApp/PlayHistory.swift. Spec §2.5.
 import * as fs from "fs";
 import * as path from "path";
-import { Firestore, doc, getDocFromServer, updateDoc, setDoc, onSnapshot, increment, Unsubscribe } from "firebase/firestore";
+import { Firestore, doc, getDocFromServer, onSnapshot, increment, runTransaction, Unsubscribe } from "firebase/firestore";
 import { PlayLogger, BYTES_PER_DOC, REPROBE_EVERY, byteEstimate, JournalOp, Segment, PlayCtx, FxSetting, replayJournal, segId, monthKey,
   playsDocId, PLAYS_PER_DOC } from "./playLog";
 import { DEVICE_ID } from "./protocol";
@@ -179,12 +179,18 @@ export class PlayHistory {
     const id = segId(seg);
     const size = byteEstimate(id, seg);
     const ref = doc(this.db, "users", uid, "plays", playsDocId(month, part));
-    try {
-      await updateDoc(ref, { [`e.${id}`]: seg, n: increment(1), b: increment(size) });
-    } catch (e) {
-      if ((e as { code?: string }).code !== "not-found") throw e;
-      await setDoc(ref, { e: { [id]: seg }, n: increment(1), b: increment(size) }, { merge: true });
-    }
+    const settingsRef = doc(this.db, "users", uid, "meta", "settings");
+    // In a transaction that reads the home's "Delete history" cut: a play from
+    // before it can't land after the delete pruned its month (it is dropped
+    // instead). Never queued offline: a failure is retried at the next close,
+    // attach or settings snapshot (which a reconnect brings).
+    const wrote = await runTransaction(this.db, async tx => {
+      const cut = Number((await tx.get(settingsRef)).data()?.historyClearedAt ?? 0);
+      if (seg.t < cut) return false;
+      tx.set(ref, { e: { [id]: seg }, n: increment(1), b: increment(size) }, { merge: true });
+      return true;
+    });
+    if (!wrote) return;
     at.n++; at.b += size;
     if (at.n >= PLAYS_PER_DOC || at.b >= BYTES_PER_DOC) at = { part: at.part + 1, n: 0, b: 0 };
     // The phone writes to the same doc and these counts only see our own
@@ -204,12 +210,15 @@ export class PlayHistory {
   /** Closed segments not uploaded yet (Stats shows them right away). */
   pendingSegments(): Segment[] { return this.queue.filter(s => this.mine(s)); }
 
-  /** "Delete history": forget the local journal and anything unsent. */
-  clearLocal() {
+  /** "Delete history": forget the local journal and every unsent play from
+   *  before `cut` (plays made after it stay; no cut: everything). */
+  clearLocal(cut = Infinity) {
     this.logger.stop();
-    this.queue = [];
-    this.homeOf = {}; this.saveHomes();
-    if (this.file) { fs.writeFileSync(this.file, ""); this.bytes = 0; }
+    this.queue = this.queue.filter(s => s.t >= cut);
+    const kept = new Set(this.queue.map(segId));
+    this.homeOf = Object.fromEntries(Object.entries(this.homeOf).filter(([id]) => kept.has(id))); this.saveHomes();
+    const text = this.queue.map(seg => JSON.stringify({ op: "close", seg }) + "\n").join("");
+    if (this.file) { fs.writeFileSync(this.file, text); this.bytes = Buffer.byteLength(text); }
   }
 
   /** Signed-in uid ("" when not connected). */

@@ -95,9 +95,10 @@ export class StatsPage {
     if (!this.d.sampleDocs && uid) {
       try {
         const snap = await getDocs(collection(this.d.db, "users", uid, "plays"));
-        if (this.d.history.account !== uid) return [];
         docs = snap.docs.map(x => x.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
       } catch { docs = []; }
+      // Switched homes while reading (read or not): nothing from either.
+      if (this.d.history.account !== uid) return [];
     }
     return this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
   }
@@ -196,7 +197,7 @@ export class StatsPage {
           await setDoc(settingsRef, { historyClearedAt: cut }, { merge: true });
         } catch { failed(); return; }
         if (h.account !== uid) { failed(); return; }   // bound to the home it started in
-        h.clearLocal();
+        h.clearLocal(cut);
         h.applyLocal({ clearedAt: cut });
         let snaps;
         try {

@@ -216,14 +216,22 @@ final class PlayHistory {
             }
             done(err == nil)
         }
-        ref.updateData(inc.merging(["e.\(seg.id)": value]) { a, _ in a }) { err in
-            // Code 5 = NOT_FOUND (Firestore codes are the gRPC codes): the
-            // month's doc does not exist yet.
-            if let err = err as NSError?, err.domain == FirestoreErrorDomain, err.code == 5 {
-                ref.setData(inc.merging(["e": [seg.id: value]]) { a, _ in a }, merge: true) { finish($0) }
-                return
-            }
-            finish(err)
+        let entry: [String: Any] = inc.merging(["e": [seg.id: value]]) { a, _ in a }
+        let settingsRef = Firestore.firestore().collection("users").document(uid).collection("meta").document("settings")
+        // In a transaction that reads the home's "Delete history" cut: a play
+        // from before it can't land after the delete pruned its month (it is
+        // dropped instead). Never queued offline: a failure is retried at the
+        // next close, attach or settings snapshot (which a reconnect brings).
+        Task { @MainActor in
+            do {
+                let wrote = try await Firestore.firestore().txn { tx -> Bool in
+                    let cut = (try tx.getDocument(settingsRef).data()?["historyClearedAt"] as? NSNumber)?.intValue ?? 0
+                    if seg.t < cut { return false }
+                    tx.setData(entry, forDocument: ref, merge: true)
+                    return true
+                }
+                if wrote { finish(nil) } else { done(true) }
+            } catch { finish(error) }
         }
     }
 
@@ -289,13 +297,16 @@ final class PlayHistory {
         if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: Self.settingsKey) }
     }
 
-    /// "Delete history": forget the local journal and anything unsent.
-    func clearLocal() {
+    /// "Delete history": forget the local journal and every unsent play from
+    /// before `cut` (plays made after it stay; no cut: everything).
+    func clearLocal(before cut: Int = .max) {
         logger.stop()
-        queue = []
-        homeOf = [:]; saveHomes()
-        try? "".write(to: file, atomically: true, encoding: .utf8)
-        bytes = 0
+        queue = queue.filter { $0.t >= cut }
+        let kept = Set(queue.map(\.id))
+        homeOf = homeOf.filter { kept.contains($0.key) }; saveHomes()
+        let text = queue.map { JournalOp.close($0).line + "\n" }.joined()
+        try? text.write(to: file, atomically: true, encoding: .utf8)
+        bytes = text.utf8.count
     }
 
     /// Writes history settings (merged into users/{uid}/meta/settings).

@@ -44,10 +44,14 @@ export class StatsView {
 
   setMonth(y: number, m: number) { this.y = y; this.m = m; }
 
+  private gen = 0;
+
   async render() {
+    const g = ++this.gen;   // a newer render (month stepped again) supersedes this one
     const zone = this.src.zone();
     const period = monthPeriod(this.y, this.m, zone);
     const listens = await this.src.listens(period);
+    if (g !== this.gen) return;
     const stats = computeStats({ listens, period, songs: this.src.songs(), merges: this.src.merges(),
       fxLog: this.src.fxLog() });
     this.last = { stats, listens, period };

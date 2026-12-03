@@ -146,17 +146,25 @@ final class StatsStore: ObservableObject {
         return nil
     }
 
+    private var loadGen = 0
+
     func load(force: Bool = false) async {
         if force { docCache = [:] }
+        // A newer load (month stepped again) supersedes this one.
+        loadGen += 1
+        let g = loadGen
         loading = true
-        defer { loading = false }
+        defer { if g == loadGen { loading = false } }
         let p = period
         let ls = await listens(for: p)
+        guard g == loadGen else { return }
         listens = ls
         stats = StatsEngine.compute(listens: ls, period: p, songs: songs(),
                                     fxLog: PlayHistory.shared.settings.fxLog)
         if let y = rewindYear, y == year {
-            yearStats = await compute(StatsEngine.yearPeriod(y, zone))
+            let ys = await compute(StatsEngine.yearPeriod(y, zone))
+            guard g == loadGen else { return }
+            yearStats = ys
         } else {
             yearStats = nil
         }
@@ -187,10 +195,11 @@ final class StatsStore: ObservableObject {
     func allSegments() async -> [PlaySegment] {
         var docs: [[String: Any]] = sampleDocs ?? []
         let uid = PlayHistory.shared.account
-        if sampleDocs == nil, !uid.isEmpty,
-           let snap = try? await Firestore.firestore().collection("users").document(uid).collection("plays").getDocuments() {
+        if sampleDocs == nil, !uid.isEmpty {
+            let snap = try? await Firestore.firestore().collection("users").document(uid).collection("plays").getDocuments()
+            // Switched homes while reading (read or not): nothing from either.
             guard PlayHistory.shared.account == uid else { return [] }
-            docs = snap.documents.map { $0.data() }
+            docs = snap?.documents.map { $0.data() } ?? []
         }
         let all = Self.live(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
         guard sampleDocs != nil, let now = fixedNowMs else { return all }
@@ -237,7 +246,7 @@ final class StatsStore: ObservableObject {
             do { try await settingsDoc.setData(["historyClearedAt": cut], merge: true) } catch { return false }
             // Bound to the home it started in.
             guard PlayHistory.shared.account == uid else { return false }
-            PlayHistory.shared.clearLocal()
+            PlayHistory.shared.clearLocal(before: cut)
             PlayHistory.shared.applyClearedAt(cut, home: uid)
             guard let plays = try? await user.collection("plays").getDocuments(source: .server),
                   let recaps = try? await user.collection("recaps").getDocuments(source: .server) else { return false }

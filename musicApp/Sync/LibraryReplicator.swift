@@ -470,6 +470,12 @@ final class LibraryReplicator {
             if m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropStartMs") }
             if m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropEndMs") }
         }
+        let content = Set(f.keys).subtracting(["metaAt", "metaBy"])
+        if content.isEmpty { return }
+        // Song only: leave metaBy to the last writer. If another device
+        // deletes the track meanwhile, its tombstone keeps that device as
+        // author, and this device still applies it (it skips only its own).
+        if content == ["song"] { f.removeValue(forKey: "metaBy") }
         Task { try? await ref.setData(f, mergeFields: Array(f.keys)) }
     }
 

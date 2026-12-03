@@ -94,6 +94,8 @@ final class RewindModel: ObservableObject {
 
     func load() async {
         if settled, let doc = recapDoc, let snap = try? await doc.getDocument(), let d = snap.data(),
+           // Not one computed before the last "Delete history".
+           (d["at"] as? NSNumber)?.intValue ?? 0 >= PlayHistory.shared.settings.clearedAt,
            let sj = d["stats"] as? [String: Any], let st = PeriodStats(json: sj) {
             let songs = d["songs"] as? [String: [String: String]] ?? [:]
             shown = songs.mapValues { ShownSong(title: $0["t"] ?? "", artist: $0["a"] ?? "") }
@@ -106,15 +108,25 @@ final class RewindModel: ObservableObject {
 
     /// "Update with corrections": recompute from plays, overwrite the snapshot.
     func recompute(write: Bool) async {
+        let at = store.nowMs
         let st = await store.compute(period)
         var songs: [String: ShownSong] = [:]
         for s in st.topSongs.prefix(25) { let d = store.display(s.k); songs[s.k] = ShownSong(title: d.title, artist: d.artist) }
         shown = songs
         fromSnapshot = false
         apply(st)
-        if write, let doc = recapDoc {
-            try? await doc.setData(["stats": st.json, "at": store.nowMs,
-                                    "songs": songs.mapValues { ["t": $0.title, "a": $0.artist] }])
+        if write, let doc = recapDoc, let settingsRef = doc.parent.parent?.collection("meta").document("settings") {
+            let data: [String: Any] = ["stats": st.json, "at": at,
+                                       "songs": songs.mapValues { ["t": $0.title, "a": $0.artist] }]
+            // In a transaction that reads the "Delete history" cut: a snapshot
+            // computed before a delete never lands after it (and never queues
+            // offline to land later).
+            _ = try? await Firestore.firestore().txn { tx -> Bool in
+                let cut = (try tx.getDocument(settingsRef).data()?["historyClearedAt"] as? NSNumber)?.intValue ?? 0
+                if at < cut { return false }
+                tx.setData(data, forDocument: doc)
+                return true
+            }
         }
     }
 
