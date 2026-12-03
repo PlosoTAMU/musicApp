@@ -23,6 +23,12 @@ jobs:
           mkdir -p "$D" && cd "$D"
           curl -sSL -o py.tgz https://github.com/beeware/Python-Apple-support/releases/download/3.11-b7/Python-3.11-iOS-support.b7.tar.gz
           tar xzf py.tgz && rm py.tgz && ls
+      - name: Fetch yt_dlp 2025.10.14 source (bundled as an app resource)
+        run: |
+          D="$GITHUB_WORKSPACE/../Desktop/yt-dlp-bundle/yt_dlp-2025.10.14"
+          mkdir -p "$D" && cd "$D"
+          python3 -m pip download yt-dlp==2025.10.14 --no-deps --only-binary=:all: -d . -q
+          unzip -q yt_dlp-*.whl 'yt_dlp/*' && rm yt_dlp-*.whl && ls
       - name: Patch out ffmpeg for CI
         run: python3 ci/patch_for_ci.py .
       - name: Pick simulator
