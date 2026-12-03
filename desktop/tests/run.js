@@ -18,9 +18,17 @@ buildSync({
   banner: { js: "globalThis.localStorage={getItem:()=>null,setItem:()=>{}};" },
 });
 
+// Async suites register their promise in globalThis.__asyncTests; the run
+// waits for all of them before exiting (process.exit would cut them off).
 let failed = false;
+globalThis.__asyncTests = [];
 for (const e of entries) {
   try { require(path.join(outDir, e.replace(/\.ts$/, ".js"))); }
   catch (err) { console.error(`FAIL ${e}:`, err.message ?? err); failed = true; }
 }
-process.exit(failed ? 1 : 0);
+Promise.allSettled(globalThis.__asyncTests).then(rs => {
+  for (const r of rs) if (r.status === "rejected") {
+    console.error("FAIL async:", r.reason?.message ?? r.reason); failed = true;
+  }
+  process.exit(failed ? 1 : 0);
+});

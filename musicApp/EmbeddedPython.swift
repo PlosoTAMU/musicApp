@@ -120,7 +120,9 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
         }
     }
     
-    func downloadAudio(url: String, videoID: String = "") async throws -> (URL, String) {
+    /// Returns the file, yt-dlp's title, and what yt-dlp knows about the song
+    /// (artists/track/channel) for SongGuesser.
+    func downloadAudio(url: String, videoID: String = "") async throws -> (URL, String, RawSongInfo) {
         guard pythonInitialized else {
             throw PythonError.notInitialized
         }
@@ -143,7 +145,7 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
                     self?.updateProgress(0.1)
                     
                     // Python downloads the file - FIXED: callback updates banner immediately when title is known
-                    let (downloadedURL, title, thumbnailURL) = try self?.runYtdlp(url: url, videoID: videoID, outputDir: outputDir.path) ?? (URL(fileURLWithPath: ""), "", nil)
+                    let (downloadedURL, title, thumbnailURL, songInfo) = try self?.runYtdlp(url: url, videoID: videoID, outputDir: outputDir.path) ?? (URL(fileURLWithPath: ""), "", nil, RawSongInfo(ytTitle: ""))
                     
                     self?.updateStatus("Download complete, compressing")
                     self?.updateProgress(0.7)
@@ -165,7 +167,7 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
                     
                     print("✅ [downloadAudio] File saved to Music directory: \(compressedURL.path)")
                     
-                    continuation.resume(returning: (compressedURL, title))
+                    continuation.resume(returning: (compressedURL, title, songInfo))
                 } catch {
                     self?.stopProgressMonitoring()
                     self?.updateStatus("Failed")
@@ -373,7 +375,7 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
     
     // MARK: - Optimized Python Execution
     
-    private func runYtdlp(url: String, videoID: String, outputDir: String) throws -> (URL, String, String?) {
+    private func runYtdlp(url: String, videoID: String, outputDir: String) throws -> (URL, String, String?, RawSongInfo) {
         let resultFilePath = NSTemporaryDirectory() + "ytdlp_result.json"
         let logFilePath = NSTemporaryDirectory() + "ytdlp_debug.log"
         let titleFilePath = NSTemporaryDirectory() + "ytdlp_title.txt" // FIXED: Intermediate title file
@@ -429,7 +431,12 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
         if let thumb = thumbnailURL {
             print("🖼️ [runYtdlp] Thumbnail URL: \(thumb)")
         }
-        return (audioURL, title, thumbnailURL)
+        let songInfo = RawSongInfo(
+            ytTitle: title,
+            ytArtists: (json["artists"] as? [Any])?.compactMap { $0 as? String },
+            ytTrack: json["track"] as? String,
+            channel: json["channel"] as? String)
+        return (audioURL, title, thumbnailURL, songInfo)
     }
     
     // FIXED: Monitor for title file and update banner immediately
@@ -570,12 +577,20 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
                         except Exception as e:
                             log(f'Rename failed: {e}')
                     
+                    artists = info.get('artists')
+                    if not artists and info.get('artist'):
+                        artists = [a.strip() for a in str(info.get('artist')).split(',') if a.strip()]
                     result = {
                         'success': True,
                         'title': title,
                         'audio_url': downloaded_path,
                         'audio_ext': 'm4a',
                         'thumbnail': thumbnail_url,
+                        # Song guesser inputs (SongMeta.swift). Present for
+                        # YouTube Music uploads; None on most videos.
+                        'track': info.get('track'),
+                        'artists': artists if isinstance(artists, list) else None,
+                        'channel': info.get('channel') or info.get('uploader'),
                     }
                 else:
                     result = {'success': False, 'error': 'File not found after download'}

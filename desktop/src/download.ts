@@ -28,6 +28,39 @@ export interface PlaylistItem {
 
 const PROGRESS_RE = /\[download\]\s+([\d.]+)%/;
 
+/** What yt-dlp knows about the downloaded video — input to the song
+ *  title/artist guesser (songMeta.ts). Fields absent on most uploads. */
+export interface YtInfo {
+  id: string;
+  title: string;
+  track?: string | null;
+  artists?: string[] | null;
+  channel?: string | null;
+  /** Spotify oEmbed song name, when the link was a Spotify track. */
+  titleHint?: string | null;
+}
+
+/** Template for --print-to-file: one JSON object per finished download. */
+export const INFO_TEMPLATE = "after_move:%(.{id,title,track,artists,channel})j";
+
+/** Parse the --print-to-file output. Pure — Node-tested. Last valid line wins. */
+export function parseInfoLines(text: string): YtInfo | null {
+  let out: YtInfo | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const o = JSON.parse(line);
+      if (typeof o?.id === "string" && typeof o?.title === "string") {
+        out = { id: o.id, title: o.title,
+          track: typeof o.track === "string" ? o.track : null,
+          artists: Array.isArray(o.artists) ? o.artists.filter((a: unknown) => typeof a === "string") : null,
+          channel: typeof o.channel === "string" ? o.channel : null };
+      }
+    } catch { /* partial line */ }
+  }
+  return out;
+}
+
 /** Pull the download percent out of a yt-dlp stdout chunk. Pure — Node-tested.
  *  Last match in the chunk wins (yt-dlp rewrites the progress line with \r). */
 export function parseDlChunk(chunk: string): { pct?: number } {
@@ -145,8 +178,10 @@ function ensureYtDlp(onProgress: (p: DownloadProgress) => void): Promise<string>
  *  `dir`. `--no-playlist` keeps a "watch?v=…&list=…" link to the single video. */
 function runYtDlp(
   target: string, bin: string, dir: string, onProgress: (p: DownloadProgress) => void,
-): Promise<void> {
+): Promise<YtInfo | null> {
+  const infoFile = path.join(os.tmpdir(), `pulsor-info-${process.pid}-${Date.now()}.jsonl`);
   const args = [
+    "--print-to-file", INFO_TEMPLATE, infoFile,
     // Quality over space on desktop (iOS deliberately keeps 128 kbps m4a for
     // space): plain bestaudio picks the highest-abr stream YouTube serves,
     // typically ~160 kbps VBR Opus in webm — Chromium + the scanner already
@@ -156,7 +191,7 @@ function runYtDlp(
     "-o", path.join(dir, "%(title)s [%(id)s].%(ext)s"),
     target,
   ];
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<YtInfo | null>((resolve, reject) => {
     const p = spawn(bin, args, { windowsHide: true });
     p.stdout.on("data", (b: Buffer) => {
       const f = parseDlChunk(b.toString());
@@ -170,7 +205,10 @@ function runYtDlp(
         : e);
     });
     p.on("close", code => {
-      if (code === 0) resolve();
+      let info: YtInfo | null = null;
+      try { info = parseInfoLines(fs.readFileSync(infoFile, "utf8")); fs.unlinkSync(infoFile); }
+      catch { /* no info file: older yt-dlp or nothing printed — guess from the file name later */ }
+      if (code === 0) resolve(info);
       else reject(new Error(`yt-dlp failed (${code}): ${stderr.slice(-200)}`));
     });
   });
@@ -182,21 +220,23 @@ function runYtDlp(
  *  resolvePlaylist + downloadPlaylistItem instead (see ui.ts). */
 export async function downloadTrack(
   url: string, dir: string, onProgress: (p: DownloadProgress) => void,
-): Promise<void> {
+): Promise<YtInfo | null> {
   const [target, bin] = await Promise.all([
     /open\.spotify\.com/.test(url) ? spotifyToSearch(url) : Promise.resolve(url),
     ensureYtDlp(onProgress),
   ]);
-  await runYtDlp(target, bin, dir, onProgress);
+  const info = await runYtDlp(target, bin, dir, onProgress);
+  if (info && target.startsWith("ytsearch1:")) info.titleHint = target.slice("ytsearch1:".length);
+  return info;
 }
 
 /** Download one already-resolved playlist item (batch pipeline). yt-dlp is
  *  memoized, so calling this per track only pays the ensure cost once. */
 export async function downloadPlaylistItem(
   item: PlaylistItem, dir: string, onProgress: (p: DownloadProgress) => void,
-): Promise<void> {
+): Promise<YtInfo | null> {
   const bin = await ensureYtDlp(onProgress);
-  await runYtDlp(item.target, bin, dir, onProgress);
+  return runYtDlp(item.target, bin, dir, onProgress);
 }
 
 const SPOTIFY_UA =

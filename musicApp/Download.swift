@@ -33,6 +33,19 @@ struct Download: Identifiable, Codable {
     // permanently-unfetchable thumbnail isn't retried on every cold launch —
     // see DownloadManager.validateAndFixThumbnails().
     var thumbnailFetchFailedAtMs: Int64?
+    /// Guessed (or user-edited) title and artists — see SongMeta.swift.
+    /// Nil on songs downloaded before the guesser existed until the one-time
+    /// backfill runs.
+    var songMeta: SongMeta?
+
+    /// Library title: the guess when it is confident enough, else the
+    /// YouTube-derived name.
+    var displayTitle: String { songMeta.flatMap { $0.isShown ? $0.title : nil } ?? name }
+    /// Artist line under the title; nil when there is no confident guess.
+    var displayArtist: String? {
+        guard let m = songMeta, m.isShown, !m.artists.isEmpty else { return nil }
+        return m.artistLine
+    }
 
 
     // ⚡ PERF: Cache the thumbnails directory path once instead of calling

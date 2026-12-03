@@ -14,7 +14,7 @@ import * as path from "path";
 import * as fs from "fs";
 import { TrackMeta, DEVICE_ID } from "./protocol";
 import { LocalTrack, norm } from "./player";
-import { downloadTrack } from "./download";
+import { downloadTrack, YtInfo } from "./download";
 import { canonicalByYt, duplicateDocIds } from "./libraryMeta";
 
 /** Same illegal-char lens the iOS side normalizes through — applied when we
@@ -24,6 +24,8 @@ const sanitize = (s: string) => s.replace(/[<>:"/\\|?*]/g, "_").trim();
 export class Replicator {
   status = "";
   onChange?: () => void;
+  /** Called with yt-dlp's info after each down-sync download (song guesser). */
+  onDownloaded?: (info: YtInfo) => Promise<unknown> | void;
 
   /** Fired when crop metadata changes for the currently playing track. */
   onCropChanged?: (yt: string) => void;
@@ -271,9 +273,10 @@ export class Replicator {
       if (!this.canonical().has(m.yt)) continue;
       try {
         this.status = `Downloading "${m.name}"…`; this.onChange?.();
-        await downloadTrack(
+        const info = await downloadTrack(
           `https://www.youtube.com/watch?v=${m.yt}`, this.musicDir,
           p => { this.status = `"${m.name}" — ${p.label}`; this.onChange?.(); });
+        if (info) await this.onDownloaded?.(info);
         this.downFails.delete(m.yt);
         this.onFile();
       } catch (e) {

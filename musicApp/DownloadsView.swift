@@ -215,7 +215,7 @@ struct DownloadRow: View {
                 .frame(width: 48, height: 48)
                 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(download.name)
+                    Text(download.displayTitle)
                         .font(Theme.body(15, weight: isCurrentlyPlaying ? .bold : .medium))
                         .foregroundColor(
                             download.pendingDeletion
@@ -228,6 +228,11 @@ struct DownloadRow: View {
                         Text("Tap to undo (5s)")
                             .font(Theme.caption(10, weight: .semibold))
                             .foregroundColor(Theme.emberLight)
+                    } else if let artist = download.displayArtist {
+                        Text(artist)
+                            .font(Theme.body(13))
+                            .foregroundColor(Theme.boneDim)
+                            .lineLimit(1)
                     } else {
                         SourceChip(source: download.source)
                     }

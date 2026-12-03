@@ -34,7 +34,8 @@ class DownloadManager: ObservableObject {
         if let cached = _sortedDownloadsCache {
             return cached
         }
-        let sorted = downloads.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        // Sorted by what the row shows (the guessed title when confident).
+        let sorted = downloads.sorted { $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending }
         _sortedDownloadsCache = sorted
         return sorted
     }
@@ -62,6 +63,68 @@ class DownloadManager: ObservableObject {
         
         loadDownloads()
         validateAndFixThumbnails()
+        backfillSongMeta()
+    }
+
+    // MARK: - Song title/artist backfill
+
+    private var songMetaBackfillRunning = false
+
+    /// True when a record has no guess yet, or its guess is a title parse
+    /// whose LRCLIB check never completed (offline at the time).
+    static func needsSongMeta(_ d: Download) -> Bool {
+        guard let m = d.songMeta else { return true }
+        return m.src == .parse && m.lrclib == nil
+            && SongGuesser.lrclibCandidates(m.ytTitle ?? d.name) != nil
+    }
+
+    /// One-time guess for songs downloaded before the guesser existed (and a
+    /// retry for ones whose LRCLIB check failed). Works from the stored name:
+    /// title parse + library artist counts + LRCLIB. Runs in the background,
+    /// one LRCLIB pair at a time; results land in one batch per 20 songs.
+    func backfillSongMeta() {
+        guard !songMetaBackfillRunning else { return }
+        let snapshot = downloads
+        let todo = snapshot.filter(Self.needsSongMeta)
+        guard !todo.isEmpty else { return }
+        songMetaBackfillRunning = true
+        print("🎼 [SongMeta] Backfilling \(todo.count) songs")
+        Task.detached(priority: .utility) { [weak self] in
+            // Pass 1 (offline) over the whole library: who the artists are.
+            let firstPass = snapshot.map { $0.songMeta ?? SongGuesser.resolve(RawSongInfo(ytTitle: $0.name)) }
+            let all = SongGuesser.artistCounts(firstPass.filter(\.isShown))
+            let firstByID = Dictionary(zip(snapshot.map(\.id), firstPass), uniquingKeysWith: { a, _ in a })
+            var batch: [UUID: SongMeta] = [:]
+            for d in todo {
+                let ytTitle = d.songMeta?.ytTitle ?? d.name
+                var others = all
+                if let mine = firstByID[d.id], mine.isShown {
+                    for (k, v) in SongGuesser.artistCounts([mine]) { others[k, default: 0] -= v }
+                }
+                let lrclib = await SongMetaService.lrclibCheck(ytTitle)
+                var m = SongGuesser.resolve(RawSongInfo(ytTitle: ytTitle, channel: d.songMeta?.channel),
+                                            knownArtists: others, lrclib: lrclib)
+                m.channel = d.songMeta?.channel
+                batch[d.id] = m
+                if batch.count >= 20 { await self?.applySongMeta(batch); batch = [:] }
+                try? await Task.sleep(nanoseconds: 120_000_000)  // be polite to LRCLIB
+            }
+            await self?.applySongMeta(batch)
+            await MainActor.run { self?.songMetaBackfillRunning = false }
+            print("🎼 [SongMeta] Backfill done")
+        }
+    }
+
+    @MainActor
+    private func applySongMeta(_ batch: [UUID: SongMeta]) {
+        guard !batch.isEmpty else { return }
+        var next = downloads
+        for i in next.indices {
+            guard let m = batch[next[i].id], next[i].songMeta?.src != .user else { continue }
+            next[i].songMeta = m
+        }
+        downloads = next
+        saveDownloads()
     }
     
     // Neutralize song names by removing formatting characters
@@ -365,7 +428,8 @@ class DownloadManager: ObservableObject {
             let downloadVideoID = finalVideoID
             
             // Download the audio file — yt-dlp gives us the proper title from YouTube
-            let (fileURL, downloadedTitle) = try await EmbeddedPython.shared.downloadAudio(url: finalURL, videoID: downloadVideoID)
+            var (fileURL, downloadedTitle, songInfo) = try await EmbeddedPython.shared.downloadAudio(url: finalURL, videoID: downloadVideoID)
+            songInfo.titleHint = spotifyTitle
             
             await updateBanner(title: "Processing: \(downloadedTitle)", progress: 0.7)
             
@@ -384,9 +448,15 @@ class DownloadManager: ObservableObject {
             
             // Always use the YouTube video title (yt-dlp provides it)
             let cleanedTitle = self.neutralizeName(downloadedTitle)
-            
+
+            // Guess the real title and artists (YouTube Music metadata, title
+            // parse, LRCLIB order check). Shown in the library when confident.
+            await updateBanner(title: "Reading song info", progress: 0.92)
+            let library = await MainActor.run { self.downloads }
+            let songMeta = await SongMetaService.guess(songInfo, library: library, excluding: downloadVideoID)
+
             // ✅ CRITICAL: Use downloadVideoID (the actual YouTube video ID) for the Download object
-            let download = Download(
+            var download = Download(
                 name: cleanedTitle,
                 url: fileURL,
                 thumbnailPath: thumbnailPath?.path,
@@ -397,6 +467,7 @@ class DownloadManager: ObservableObject {
                 youtubeSearchQuery: youtubeSearchQuery ?? (source == .youtube ? title : nil),
                 youtubeURL: finalURL
             )
+            download.songMeta = songMeta
             
             // Remove banner and add to downloads
             await MainActor.run {
@@ -1553,10 +1624,12 @@ class DownloadManager: ObservableObject {
             
             do {
                 // Download new file (already goes to Music directory)
-                let (newFileURL, downloadedTitle) = try await EmbeddedPython.shared.downloadAudio(
+                let (newFileURL, downloadedTitle, songInfo) = try await EmbeddedPython.shared.downloadAudio(
                     url: originalURL,
                     videoID: videoID
                 )
+                let library = await MainActor.run { self.downloads }
+                let songMeta = await SongMetaService.guess(songInfo, library: library, excluding: videoID)
                 
                 // Get thumbnail with retries (avoiding var capture in concurrent code)
                 let thumbnailPath = await self.fetchThumbnailWithRetries(videoID: videoID, attempts: 5)
@@ -1611,6 +1684,7 @@ class DownloadManager: ObservableObject {
                         // Update the download entry with the new file IN
                         // PLACE (same id; crop, folder, provenance survive).
                         self.downloads[index].name = downloadedTitle
+                        self.downloads[index].songMeta = songMeta  // keeps a user edit (guess() returns it)
                         self.downloads[index].url = finalURL  // New file location
                         self.downloads[index].thumbnailPath = thumbnailPath?.lastPathComponent
                         self.downloads[index].thumbnailFetchFailedAtMs = nil

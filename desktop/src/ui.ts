@@ -20,6 +20,7 @@ import { BeatFeed } from "./beat";
 import { drawEdgeVisualizer, sampleArtColors } from "./visualizer";
 import { AudioGraph } from "./audioGraph";
 import { downloadTrack, resolvePlaylist, downloadPlaylistItem } from "./download";
+import { SongStore } from "./songStore";
 import { PlaylistSync, CloudPlaylist } from "./playlists";
 import { SettingsSync } from "./settingsSync";
 import { extractYtId, parsePlaylistURL, PlaylistLink } from "./urls";
@@ -33,6 +34,8 @@ import { envelopeAt } from "./pulseCurve";
 const coord = new SessionCoordinator(db);
 const engine = new SyncEngine(db, coord);
 const replicator = new Replicator(db);
+const songStore = new SongStore();
+replicator.onDownloaded = info => songStore.learn(info);
 const lyricsStore = new LyricsStore(db);
 const beatFeed = new BeatFeed();
 const graph = new AudioGraph();
@@ -705,7 +708,8 @@ async function startDownload() {
   input.value = "";
   try {
     status.textContent = "Starting…";
-    await downloadTrack(url, musicDir, p => { status.textContent = p.label; });
+    const info = await downloadTrack(url, musicDir, p => { status.textContent = p.label; });
+    if (info) { status.textContent = "Reading song info…"; await songStore.learn(info); }
     status.textContent = "Done ✓";
     engine.loadLibrary(musicDir);   // pick the new file up locally…
     renderLibrary();
@@ -764,8 +768,9 @@ async function downloadPlaylistBatch(link: PlaylistLink) {
   for (let i = 0; i < pending.length; i++) {
     const it = pending[i];
     try {
-      await downloadPlaylistItem(it, musicDir!,
+      const info = await downloadPlaylistItem(it, musicDir!,
         p => { status.textContent = `Track ${i + 1}/${pending.length} — ${p.label}`; });
+      if (info) await songStore.learn(info);
       done++;
       engine.loadLibrary(musicDir!);   // surface each finished track immediately…
       renderLibrary();
@@ -1610,8 +1615,9 @@ async function redownloadTrack(t: LocalTrack) {
   const status = $("dl-status");
   try {
     status.textContent = `Redownloading “${t.name}”…`;
-    await downloadTrack(`https://www.youtube.com/watch?v=${t.yt}`, musicDir,
+    const info = await downloadTrack(`https://www.youtube.com/watch?v=${t.yt}`, musicDir,
       p => { status.textContent = `${t.name} — ${p.label}`; });
+    if (info) await songStore.learn(info);
     status.textContent = "Done ✓";
     engine.loadLibrary(musicDir); renderLibrary(); replicator.syncUp();
     setTimeout(() => { if (status.textContent === "Done ✓") status.textContent = ""; }, 4000);
@@ -2076,12 +2082,17 @@ function renderLibrary() {
     queueEl.appendChild(li);
   });
 
+  // Guess titles/artists for songs that predate the guesser (background,
+  // each song tried once per run; rerenders as batches land).
+  void songStore.backfill(engine.library, () => renderLibrary());
+
   // Library — filtered, capped for DOM sanity (cap surfaced below [U6]).
   const listEl = $("library-list");
   listEl.innerHTML = "";
   const term = norm(searchTerm);
   const filtered = engine.library
-    .filter(t => !term || norm(t.name).includes(term) || norm(t.folder).includes(term));
+    .filter(t => !term || norm(t.name).includes(term) || norm(t.folder).includes(term)
+      || songStore.searchText(t.yt).includes(term));
   const rows = filtered.slice(0, 500);
   if (rows.length === 0) {
     listEl.innerHTML = `<div class="list-empty">${
@@ -2119,8 +2130,14 @@ function renderLibrary() {
 
     li.appendChild(thumbEl(t.yt));
 
+    const shown = songStore.display(t.yt, t.name);
     const title = document.createElement("span");
-    title.className = "title"; title.textContent = t.name;
+    title.className = "title"; title.textContent = shown.title;
+    if (shown.artist) {
+      const by = document.createElement("span");
+      by.className = "artist"; by.textContent = shown.artist;
+      title.appendChild(by);
+    }
     li.appendChild(title);
 
     const folder = document.createElement("span");

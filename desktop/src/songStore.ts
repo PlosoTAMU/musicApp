@@ -1,0 +1,134 @@
+// Desktop store for guessed song metadata, keyed by YouTube id. Filled at
+// download time from yt-dlp's info (download.ts) + an LRCLIB order check,
+// read by the library rows. localStorage, like the replicator's shadow map:
+// it is per-machine state, the music folder stays plain audio files.
+import { resolveSong, artistCounts, artistKey, lrclibCandidates, lrclibMatches,
+  SongMeta, LrclibCheck, SHOW_THRESHOLD } from "./songMeta";
+import type { YtInfo } from "./download";
+
+export interface StoredSong extends SongMeta {
+  ytTitle: string;
+  channel: string | null;
+}
+
+const KEY = "pulsor.songMeta.v1";
+const LRCLIB_UA = "Pulsor (https://github.com/PlosoTAMU/musicApp)";
+
+type Fetch = (url: string, init?: { headers?: Record<string, string> }) =>
+  Promise<{ ok: boolean; json(): Promise<unknown> }>;
+
+export class SongStore {
+  private map: Record<string, StoredSong> = {};
+
+  constructor(private storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
+              private fetcher: Fetch = (u, i) => fetch(u, i)) {
+    try { this.map = JSON.parse(storage.getItem(KEY) ?? "{}") ?? {}; } catch { this.map = {}; }
+  }
+
+  get(yt: string | undefined): StoredSong | undefined { return yt ? this.map[yt] : undefined; }
+
+  /** Title and artist line for a row: the guess when it is confident
+   *  enough, otherwise the file's own name and no artist line. */
+  display(yt: string | undefined, fallbackName: string): { title: string; artist: string } {
+    const s = this.get(yt);
+    if (!s || s.score < SHOW_THRESHOLD) return { title: fallbackName, artist: "" };
+    return { title: s.title, artist: s.artists.join(", ") };
+  }
+
+  /** Two LRCLIB searches, one per order. Null when offline or LRCLIB fails:
+   *  the guess then stands on the title parse alone. */
+  async lrclibCheck(ytTitle: string): Promise<LrclibCheck | null> {
+    const c = lrclibCandidates(ytTitle);
+    if (!c) return null;
+    const count = async (artist: string, title: string) => {
+      const u = `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}` +
+        `&artist_name=${encodeURIComponent(artist)}`;
+      const r = await this.fetcher(u, { headers: { "User-Agent": LRCLIB_UA } });
+      if (!r.ok) throw new Error(`lrclib ${u}`);
+      const rows = await r.json() as { trackName?: string; artistName?: string }[];
+      return Array.isArray(rows) ? rows.filter(x => lrclibMatches(x, artist, title)).length : 0;
+    };
+    try {
+      const [ab, ba] = await Promise.all([count(c.a, c.b), count(c.b, c.a)]);
+      return { ab, ba };
+    } catch { return null; }
+  }
+
+  /** Guess and remember metadata for a freshly downloaded video. A user
+   *  edit (src "user") is never overwritten by a later guess. */
+  async learn(info: YtInfo): Promise<StoredSong> {
+    const prev = this.map[info.id];
+    if (prev?.src === "user") return prev;
+    const known = this.knownArtists(info.id);
+    const hasYtm = !!(info.artists?.length && info.track);
+    const lrclib = hasYtm ? null : await this.lrclibCheck(info.title);
+    const meta = resolveSong({ ytTitle: info.title, ytArtists: info.artists, ytTrack: info.track,
+      channel: info.channel, titleHint: info.titleHint }, { knownArtists: known, lrclib });
+    const stored: StoredSong = { ...meta, ytTitle: info.title, channel: info.channel ?? null };
+    this.map[info.id] = stored;
+    this.save();
+    return stored;
+  }
+
+  /** True when a song has no guess yet, or a title-parse guess whose LRCLIB
+   *  check never completed (offline at the time). Twin of
+   *  DownloadManager.needsSongMeta. */
+  needs(yt: string, name: string): boolean {
+    const m = this.map[yt];
+    if (!m) return true;
+    return m.src === "parse" && !m.lrclib && lrclibCandidates(m.ytTitle || name) !== null;
+  }
+
+  private backfilling = false;
+  private tried = new Set<string>();  // once per app run, so offline can't loop
+
+  /** One-time guess for songs already in the folder before the guesser
+   *  existed (and a retry for failed LRCLIB checks). Works from the file
+   *  name; one LRCLIB pair at a time; `onBatch` after every 20 songs. */
+  async backfill(tracks: { yt?: string; name: string }[], onBatch: () => void,
+                 pauseMs = 120): Promise<number> {
+    if (this.backfilling) return 0;
+    const todo = tracks.filter((t): t is { yt: string; name: string } =>
+      !!t.yt && !this.tried.has(t.yt) && this.needs(t.yt, t.name));
+    if (!todo.length) return 0;
+    this.backfilling = true;
+    try {
+      let n = 0;
+      for (const t of todo) {
+        this.tried.add(t.yt);
+        const prev = this.map[t.yt];
+        await this.learn({ id: t.yt, title: prev?.ytTitle || t.name, channel: prev?.channel ?? null });
+        if (++n % 20 === 0) onBatch();
+        if (pauseMs) await new Promise(r => setTimeout(r, pauseMs));
+      }
+      onBatch();
+      return n;
+    } finally { this.backfilling = false; }
+  }
+
+  /** Artist counts over every OTHER stored song (the library's own vote). */
+  knownArtists(exceptYt?: string): Map<string, number> {
+    return artistCounts(Object.entries(this.map)
+      .filter(([yt, s]) => yt !== exceptYt && s.score >= SHOW_THRESHOLD).map(([, s]) => s));
+  }
+
+  /** User correction from Song Info: always wins, score 100. */
+  setUser(yt: string, edit: { title: string; artists: string[]; feat?: string[]; version?: string | null }) {
+    const prev = this.map[yt];
+    this.map[yt] = { title: edit.title.trim(), artists: edit.artists.map(a => a.trim()).filter(Boolean),
+      feat: edit.feat ?? prev?.feat ?? [], version: edit.version ?? prev?.version ?? null,
+      src: "user", score: 100, ytTitle: prev?.ytTitle ?? edit.title, channel: prev?.channel ?? null };
+    this.save();
+  }
+
+  /** Every artist key known to the store, for search. */
+  searchText(yt: string | undefined): string {
+    const s = this.get(yt);
+    if (!s) return "";
+    const all = [s.title, ...s.artists, ...s.feat].join(" ");
+    // Both the plain key (what the search box uses) and the accent-folded one.
+    return all.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") + " " + artistKey(all);
+  }
+
+  private save() { this.storage.setItem(KEY, JSON.stringify(this.map)); }
+}
