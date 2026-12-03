@@ -28,6 +28,8 @@ struct StatsTabView: View {
         NavigationStack(path: $path) {
             ZStack {
                 AppBackground()
+                StatusBarScrim()
+                    .zIndex(1)
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
@@ -48,8 +50,6 @@ struct StatsTabView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            // Ink behind the status bar so scrolled cards don't show through it.
-            .overlay(alignment: .top) { Theme.ink.frame(height: 0).ignoresSafeArea(edges: .top) }
             .navigationDestination(for: Detail.self) { d in
                 if let st = store.stats {
                     switch d {
@@ -773,5 +773,22 @@ struct TopRoundedRect: Shape {
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         p.closeSubpath()
         return p
+    }
+}
+
+/// Ink behind the status bar, so a scrolled list never shows through it.
+struct StatusBarScrim: View {
+    @MainActor static var height: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0 is UIWindowScene } as? UIWindowScene
+        return scene?.windows.first { $0.isKeyWindow }?.safeAreaInsets.top ?? scene?.windows.first?.safeAreaInsets.top ?? 0
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            Theme.ink.frame(height: Self.height)
+            Spacer(minLength: 0)
+        }
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

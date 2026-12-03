@@ -22,7 +22,7 @@ echo "data container: $DATA"; ls "$DATA/Documents" 2>/dev/null | head
 python3 - <<'PY'
 import wave
 w = wave.open("/tmp/silence.wav", "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
-w.writeframes(b"\0" * 44100 * 4 * 3); w.close()
+w.writeframes(b"\0" * 44100 * 4 * 240); w.close()   # 4 min: playback must outlast the shot
 PY
 afconvert -f m4af -d aac /tmp/silence.wav /tmp/silence.m4a
 python3 ci/seed_ios.py "$DATA" /tmp/silence.m4a

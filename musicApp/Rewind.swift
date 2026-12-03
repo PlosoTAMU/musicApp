@@ -470,46 +470,48 @@ struct RewindShareCard: View {
         let songs = st.topSongs.filter { !hidden.contains($0.k) }.prefix(5)
         ZStack {
             LinearGradient(colors: [model.tint, Theme.ink], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 44) {
+            VStack(alignment: .leading, spacing: 56) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("PULSOR REWIND").font(.system(size: 34, weight: .heavy, design: .rounded)).kerning(4)
                         .foregroundColor(Theme.bone.opacity(0.75))
                     Text(model.yearly ? String(model.year) : "\(RewindDeck.monthName(model.month)) \(model.year)")
-                        .font(.system(size: 96, weight: .heavy, design: .rounded))
+                        .font(.system(size: 104, weight: .heavy, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.6)
                 }
                 if let k = songs.first?.k, let img = model.artImage(k) {
-                    Image(uiImage: img).resizable().scaledToFill().frame(width: 420, height: 420)
-                        .clipShape(RoundedRectangle(cornerRadius: 36))
+                    Image(uiImage: img).resizable().scaledToFill().frame(width: 560, height: 560)
+                        .clipShape(RoundedRectangle(cornerRadius: 40))
+                        .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
                 }
                 HStack(alignment: .top, spacing: 60) {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 20) {
                         Text("Top songs").font(.system(size: 36, weight: .bold, design: .rounded)).foregroundColor(Theme.bone.opacity(0.75))
                         ForEach(Array(songs.enumerated()), id: \.offset) { i, s in
-                            Text("\(i + 1)  \(model.title(s.k))").font(.system(size: 40, weight: .bold, design: .rounded)).lineLimit(1)
+                            Text("\(i + 1)  \(model.title(s.k))").font(.system(size: 42, weight: .bold, design: .rounded)).lineLimit(1)
                         }
                     }
                     .frame(width: 520, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 20) {
                         Text("Top artists").font(.system(size: 36, weight: .bold, design: .rounded)).foregroundColor(Theme.bone.opacity(0.75))
                         ForEach(Array(st.topArtists.prefix(5).enumerated()), id: \.offset) { i, a in
-                            Text("\(i + 1)  \(a.name)").font(.system(size: 40, weight: .bold, design: .rounded)).lineLimit(1)
+                            Text("\(i + 1)  \(a.name)").font(.system(size: 42, weight: .bold, design: .rounded)).lineLimit(1)
                         }
                     }
                 }
-                HStack(alignment: .top, spacing: 60) {
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom, spacing: 60) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Minutes listened").font(.system(size: 36, weight: .bold, design: .rounded)).foregroundColor(Theme.bone.opacity(0.75))
-                        Text(st.minutes.formatted()).font(.system(size: 88, weight: .heavy, design: .rounded))
+                        Text(st.minutes.formatted()).font(.system(size: 110, weight: .heavy, design: .rounded))
                     }
                     .frame(width: 520, alignment: .leading)
                     if let s = st.sound {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Sound").font(.system(size: 36, weight: .bold, design: .rounded)).foregroundColor(Theme.bone.opacity(0.75))
-                            Text(s.persona).font(.system(size: 56, weight: .heavy, design: .rounded)).lineLimit(2).minimumScaleFactor(0.6)
+                            Text(s.persona).font(.system(size: 60, weight: .heavy, design: .rounded)).lineLimit(2).minimumScaleFactor(0.6)
                         }
                     }
                 }
-                Spacer(minLength: 0)
             }
             .foregroundColor(Theme.bone)
             .padding(90)
