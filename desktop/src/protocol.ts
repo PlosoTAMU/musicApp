@@ -20,6 +20,9 @@ export interface PlaybackState {
   // remote's loop button shows the owner's real state instead of its own dead
   // local flag. Optional: sessions written before this field simply read false.
   loop?: boolean;
+  /** Listening-history listen id of the playing track (spec §2.4). A device
+   *  taking over the same track continues this listen. Optional. */
+  lid?: string;
 }
 
 // Shared-secret model: the secret derives one Firebase account, so every

@@ -153,6 +153,18 @@ app.whenReady().then(() => {
         require("fs").writeFileSync((process.env.PULSOR_SHOT_OUT || "shot.png") + ".txt", String(res));
         await new Promise(r => setTimeout(r, 1500));
       }
+      if (process.env.PULSOR_SHOT === "stats") {
+        const res = await win.webContents.executeJavaScript(
+          `window.__pulsorStatsStage(${JSON.stringify(process.env.PULSOR_STATS_FILE)}, ${JSON.stringify(process.env.PULSOR_STATS_VIEW || "month:2026-11")})
+             .catch(e => 'ERROR ' + (e && e.stack || e))`);
+        require("fs").writeFileSync((process.env.PULSOR_SHOT_OUT || "shot.png") + ".txt", String(res));
+      }
+      if (process.env.PULSOR_SHOT === "history") {
+        const res = await win.webContents.executeJavaScript(
+          `window.__pulsorHistoryProbe(${JSON.stringify(process.env.PULSOR_HIST_A)}, ${JSON.stringify(process.env.PULSOR_HIST_B)})
+             .catch(e => 'ERROR ' + (e && e.stack || e))`);
+        require("fs").writeFileSync((process.env.PULSOR_SHOT_OUT || "shot.png") + ".txt", String(res));
+      }
       if (process.env.PULSOR_SHOT === "drone") {
         const res = await win.webContents.executeJavaScript(
           `window.__pulsorDroneProbe(${JSON.stringify(process.env.PULSOR_PROBE_DIR || "")}, ${Number(process.env.PULSOR_PROBE_N) || 10}).catch(e => 'ERROR ' + (e && e.stack || e))`);

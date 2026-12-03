@@ -1,0 +1,2959 @@
+{
+ "listens": 620,
+ "periods": {
+  "2026": {
+   "period": "2026",
+   "minutes": 1615,
+   "plays": 538,
+   "skips": 79,
+   "uniqueSongs": 111,
+   "uniqueArtists": 108,
+   "daysListened": 53,
+   "longestStreak": 19,
+   "minutesDelta": null,
+   "topSongs": [
+    {
+     "k": "1DxxjGsRWYs",
+     "plays": 37,
+     "ms": 6474000,
+     "rank": 1
+    },
+    {
+     "k": "3OnnDqH6Wj8",
+     "plays": 32,
+     "ms": 5808000,
+     "rank": 2
+    },
+    {
+     "k": "2vjPBrBU-TM",
+     "plays": 32,
+     "ms": 5405000,
+     "rank": 3
+    },
+    {
+     "k": "1nGbswCYNH8",
+     "plays": 30,
+     "ms": 5251000,
+     "rank": 4
+    },
+    {
+     "k": "33SkVA21usI",
+     "plays": 30,
+     "ms": 5195000,
+     "rank": 5
+    },
+    {
+     "k": "0J2QdDbelmY",
+     "plays": 30,
+     "ms": 5016000,
+     "rank": 6
+    },
+    {
+     "k": "25ROFXjoaAU",
+     "plays": 30,
+     "ms": 4496000,
+     "rank": 7
+    },
+    {
+     "k": "2Y6Nne8RvaA",
+     "plays": 29,
+     "ms": 6012000,
+     "rank": 8
+    },
+    {
+     "k": "3MqUW5txLjs",
+     "plays": 29,
+     "ms": 5774000,
+     "rank": 9
+    },
+    {
+     "k": "1G4isv_Fylg",
+     "plays": 29,
+     "ms": 5276000,
+     "rank": 10
+    },
+    {
+     "k": "2ggzxInyzVE",
+     "plays": 23,
+     "ms": 4371000,
+     "rank": 11
+    },
+    {
+     "k": "-q6gUoJgZCM",
+     "plays": 21,
+     "ms": 4005000,
+     "rank": 12
+    },
+    {
+     "k": "jjmj1Ovu-Lw",
+     "plays": 6,
+     "ms": 1169000,
+     "rank": 13
+    },
+    {
+     "k": "TTOPBQhrvtQ",
+     "plays": 5,
+     "ms": 903000,
+     "rank": 14
+    },
+    {
+     "k": "KQ6zr6kCPj8",
+     "plays": 4,
+     "ms": 939000,
+     "rank": 15
+    },
+    {
+     "k": "gbhj5eh-L2k",
+     "plays": 4,
+     "ms": 934000,
+     "rank": 16
+    },
+    {
+     "k": "e-syzbglE6g",
+     "plays": 4,
+     "ms": 831000,
+     "rank": 17
+    },
+    {
+     "k": "FmrKm7q-V6c",
+     "plays": 4,
+     "ms": 806000,
+     "rank": 18
+    },
+    {
+     "k": "6Cp6mKbRTQY",
+     "plays": 4,
+     "ms": 715000,
+     "rank": 19
+    },
+    {
+     "k": "byxFUKxhT3s",
+     "plays": 4,
+     "ms": 713000,
+     "rank": 20
+    },
+    {
+     "k": "fbHbTBP_u7U",
+     "plays": 4,
+     "ms": 699000,
+     "rank": 21
+    },
+    {
+     "k": "yHKXRcZxpG8",
+     "plays": 4,
+     "ms": 322000,
+     "rank": 22
+    },
+    {
+     "k": "yofPjYpw3W0",
+     "plays": 4,
+     "ms": 294000,
+     "rank": 23
+    },
+    {
+     "k": "EPtrQpx9VDw",
+     "plays": 3,
+     "ms": 694000,
+     "rank": 24
+    },
+    {
+     "k": "G7KNmW9a75Y",
+     "plays": 3,
+     "ms": 603000,
+     "rank": 25
+    },
+    {
+     "k": "ey6r2MJBfOs",
+     "plays": 3,
+     "ms": 599000,
+     "rank": 26
+    },
+    {
+     "k": "F57P9C4SAW4",
+     "plays": 3,
+     "ms": 588000,
+     "rank": 27
+    },
+    {
+     "k": "vA2Lc9c3qN0",
+     "plays": 3,
+     "ms": 539000,
+     "rank": 28
+    },
+    {
+     "k": "papuvlVeZg8",
+     "plays": 3,
+     "ms": 537000,
+     "rank": 29
+    },
+    {
+     "k": "CCHdMIEGaaM",
+     "plays": 3,
+     "ms": 528000,
+     "rank": 30
+    },
+    {
+     "k": "XAVLUYDtCCw",
+     "plays": 3,
+     "ms": 503000,
+     "rank": 31
+    },
+    {
+     "k": "t7bQwwqW-Hc",
+     "plays": 3,
+     "ms": 350000,
+     "rank": 32
+    },
+    {
+     "k": "yd8jh9QYfEs",
+     "plays": 2,
+     "ms": 508000,
+     "rank": 33
+    },
+    {
+     "k": "SND2LY0s8FE",
+     "plays": 2,
+     "ms": 452000,
+     "rank": 34
+    },
+    {
+     "k": "NbUlRfLmJ6o",
+     "plays": 2,
+     "ms": 448000,
+     "rank": 35
+    },
+    {
+     "k": "pBI3lc18k8Q",
+     "plays": 2,
+     "ms": 446000,
+     "rank": 36
+    },
+    {
+     "k": "60ItHLz5WEA",
+     "plays": 2,
+     "ms": 434000,
+     "rank": 37
+    },
+    {
+     "k": "zOHj9tHLBgY",
+     "plays": 2,
+     "ms": 434000,
+     "rank": 38
+    },
+    {
+     "k": "PsO6ZnUZI0g",
+     "plays": 2,
+     "ms": 427000,
+     "rank": 39
+    },
+    {
+     "k": "47dtFZ8CFo8",
+     "plays": 2,
+     "ms": 426000,
+     "rank": 40
+    },
+    {
+     "k": "eBo7BqQCFPI",
+     "plays": 2,
+     "ms": 415000,
+     "rank": 41
+    },
+    {
+     "k": "vceSxhpGcIo",
+     "plays": 2,
+     "ms": 402000,
+     "rank": 42
+    },
+    {
+     "k": "CyTu5Av7AF8",
+     "plays": 2,
+     "ms": 402000,
+     "rank": 43
+    },
+    {
+     "k": "FcxyJ2P8J-g",
+     "plays": 2,
+     "ms": 396000,
+     "rank": 44
+    },
+    {
+     "k": "dvgZkm1xWPE",
+     "plays": 2,
+     "ms": 395000,
+     "rank": 45
+    },
+    {
+     "k": "mNEUkkoUoIA",
+     "plays": 2,
+     "ms": 392000,
+     "rank": 46
+    },
+    {
+     "k": "ebXbLfLACGM",
+     "plays": 2,
+     "ms": 389000,
+     "rank": 47
+    },
+    {
+     "k": "tKml80alH3Y",
+     "plays": 2,
+     "ms": 380000,
+     "rank": 48
+    },
+    {
+     "k": "uS9A9lqd7-k",
+     "plays": 2,
+     "ms": 378000,
+     "rank": 49
+    },
+    {
+     "k": "H5v3kku4y6Q",
+     "plays": 2,
+     "ms": 370000,
+     "rank": 50
+    }
+   ],
+   "topArtists": [
+    {
+     "key": "cleanbandit",
+     "name": "Clean Bandit",
+     "plays": 41,
+     "ms": 7270000,
+     "rank": 1
+    },
+    {
+     "key": "avicii",
+     "name": "Avicii",
+     "plays": 37,
+     "ms": 6307000,
+     "rank": 2
+    },
+    {
+     "key": "pitbull",
+     "name": "Pitbull",
+     "plays": 32,
+     "ms": 6295000,
+     "rank": 3
+    },
+    {
+     "key": "cookinon3burners",
+     "name": "Cookin' on 3 Burners",
+     "plays": 29,
+     "ms": 6012000,
+     "rank": 4
+    },
+    {
+     "key": "kungs",
+     "name": "Kungs",
+     "plays": 29,
+     "ms": 6012000,
+     "rank": 5
+    },
+    {
+     "key": "florida",
+     "name": "Flo Rida",
+     "plays": 32,
+     "ms": 5808000,
+     "rank": 6
+    },
+    {
+     "key": "coldplay",
+     "name": "Coldplay",
+     "plays": 31,
+     "ms": 5671000,
+     "rank": 7
+    },
+    {
+     "key": "sia",
+     "name": "Sia",
+     "plays": 32,
+     "ms": 5405000,
+     "rank": 8
+    },
+    {
+     "key": "himxn",
+     "name": "HIMXN",
+     "plays": 30,
+     "ms": 5251000,
+     "rank": 9
+    },
+    {
+     "key": "nulteex",
+     "name": "Nulteex",
+     "plays": 30,
+     "ms": 5251000,
+     "rank": 10
+    },
+    {
+     "key": "thewhitestripes",
+     "name": "The White Stripes",
+     "plays": 30,
+     "ms": 5016000,
+     "rank": 11
+    },
+    {
+     "key": "thechainsmokers",
+     "name": "The Chainsmokers",
+     "plays": 31,
+     "ms": 4743000,
+     "rank": 12
+    },
+    {
+     "key": "thewanted",
+     "name": "The Wanted",
+     "plays": 23,
+     "ms": 4371000,
+     "rank": 13
+    },
+    {
+     "key": "adele",
+     "name": "Adele",
+     "plays": 21,
+     "ms": 4005000,
+     "rank": 14
+    },
+    {
+     "key": "ladygaga",
+     "name": "Lady Gaga",
+     "plays": 10,
+     "ms": 1780000,
+     "rank": 15
+    },
+    {
+     "key": "onerepublic",
+     "name": "OneRepublic",
+     "plays": 8,
+     "ms": 1561000,
+     "rank": 16
+    },
+    {
+     "key": "rihanna",
+     "name": "Rihanna",
+     "plays": 6,
+     "ms": 1449000,
+     "rank": 17
+    },
+    {
+     "key": "katyperry",
+     "name": "Katy Perry",
+     "plays": 7,
+     "ms": 1424000,
+     "rank": 18
+    },
+    {
+     "key": "mileycyrus",
+     "name": "Miley Cyrus",
+     "plays": 6,
+     "ms": 1142000,
+     "rank": 19
+    },
+    {
+     "key": "lmfao",
+     "name": "LMFAO",
+     "plays": 4,
+     "ms": 939000,
+     "rank": 20
+    },
+    {
+     "key": "nxght",
+     "name": "!Nxght",
+     "plays": 4,
+     "ms": 934000,
+     "rank": 21
+    },
+    {
+     "key": "znvuty",
+     "name": "ZNVUTY",
+     "plays": 4,
+     "ms": 934000,
+     "rank": 22
+    },
+    {
+     "key": "qaraqshy",
+     "name": "qaraqshy",
+     "plays": 4,
+     "ms": 934000,
+     "rank": 23
+    },
+    {
+     "key": "backstreetboys",
+     "name": "Backstreet Boys",
+     "plays": 4,
+     "ms": 831000,
+     "rank": 24
+    },
+    {
+     "key": "rjpasin",
+     "name": "RJ Pasin",
+     "plays": 4,
+     "ms": 806000,
+     "rank": 25
+    },
+    {
+     "key": "ptasinski",
+     "name": "ptasinski",
+     "plays": 4,
+     "ms": 806000,
+     "rank": 26
+    },
+    {
+     "key": "alexwarren",
+     "name": "Alex Warren",
+     "plays": 4,
+     "ms": 713000,
+     "rank": 27
+    },
+    {
+     "key": "nf",
+     "name": "NF",
+     "plays": 4,
+     "ms": 699000,
+     "rank": 28
+    },
+    {
+     "key": "calvinharris",
+     "name": "Calvin Harris",
+     "plays": 3,
+     "ms": 627000,
+     "rank": 29
+    },
+    {
+     "key": "wizkhalifa",
+     "name": "Wiz Khalifa",
+     "plays": 3,
+     "ms": 620000,
+     "rank": 30
+    },
+    {
+     "key": "demilovato",
+     "name": "Demi Lovato",
+     "plays": 3,
+     "ms": 615000,
+     "rank": 31
+    },
+    {
+     "key": "harrystyles",
+     "name": "Harry Styles",
+     "plays": 3,
+     "ms": 559000,
+     "rank": 32
+    },
+    {
+     "key": "daftpunk",
+     "name": "Daft Punk",
+     "plays": 3,
+     "ms": 528000,
+     "rank": 33
+    },
+    {
+     "key": "phonkkiller",
+     "name": "Phonk Killer",
+     "plays": 3,
+     "ms": 522000,
+     "rank": 34
+    },
+    {
+     "key": "taylorswift",
+     "name": "Taylor Swift",
+     "plays": 3,
+     "ms": 503000,
+     "rank": 35
+    },
+    {
+     "key": "hozier",
+     "name": "Hozier",
+     "plays": 2,
+     "ms": 452000,
+     "rank": 36
+    },
+    {
+     "key": "davidguetta",
+     "name": "David Guetta",
+     "plays": 3,
+     "ms": 447000,
+     "rank": 37
+    },
+    {
+     "key": "jasonderulo",
+     "name": "Jason Derulo",
+     "plays": 2,
+     "ms": 446000,
+     "rank": 38
+    },
+    {
+     "key": "alanwalker",
+     "name": "Alan Walker",
+     "plays": 2,
+     "ms": 434000,
+     "rank": 39
+    },
+    {
+     "key": "kanyewest",
+     "name": "Kanye West",
+     "plays": 2,
+     "ms": 427000,
+     "rank": 40
+    },
+    {
+     "key": "capitalcities",
+     "name": "Capital Cities",
+     "plays": 2,
+     "ms": 426000,
+     "rank": 41
+    },
+    {
+     "key": "panicatthedisco",
+     "name": "Panic! At The Disco",
+     "plays": 2,
+     "ms": 422000,
+     "rank": 42
+    },
+    {
+     "key": "nellyfurtado",
+     "name": "Nelly Furtado",
+     "plays": 2,
+     "ms": 415000,
+     "rank": 43
+    },
+    {
+     "key": "flamerunner",
+     "name": "Flame Runner",
+     "plays": 2,
+     "ms": 402000,
+     "rank": 44
+    },
+    {
+     "key": "rammstein",
+     "name": "Rammstein",
+     "plays": 2,
+     "ms": 396000,
+     "rank": 45
+    },
+    {
+     "key": "mylessmith",
+     "name": "Myles Smith",
+     "plays": 2,
+     "ms": 380000,
+     "rank": 46
+    },
+    {
+     "key": "theblackeyedpeas",
+     "name": "The Black Eyed Peas",
+     "plays": 2,
+     "ms": 378000,
+     "rank": 47
+    },
+    {
+     "key": "usher",
+     "name": "Usher",
+     "plays": 2,
+     "ms": 366000,
+     "rank": 48
+    },
+    {
+     "key": "bensonboone",
+     "name": "Benson Boone",
+     "plays": 2,
+     "ms": 353000,
+     "rank": 49
+    },
+    {
+     "key": "shaboozey",
+     "name": "Shaboozey",
+     "plays": 3,
+     "ms": 350000,
+     "rank": 50
+    }
+   ],
+   "hours": [
+    9,
+    39,
+    10,
+    0,
+    0,
+    0,
+    0,
+    0,
+    121,
+    12,
+    0,
+    0,
+    56,
+    9,
+    0,
+    3,
+    0,
+    71,
+    12,
+    0,
+    0,
+    80,
+    78,
+    38
+   ],
+   "weekdays": [
+    67,
+    47,
+    51,
+    86,
+    111,
+    106,
+    70
+   ],
+   "firstListen": {
+    "k": "-q6gUoJgZCM",
+    "t": 1792477274419
+   },
+   "sound": {
+    "speedX1000": 957,
+    "pitchCents": -54,
+    "bassX10": 8,
+    "reverbPct": 14,
+    "persona": "Mixed",
+    "effectsPct": 68
+   },
+   "fx": {
+    "neverNormal": [
+     "1G4isv_Fylg",
+     "2ggzxInyzVE"
+    ],
+    "neverChanged": [],
+    "favourite": {
+     "s": 800,
+     "p": -300,
+     "b": 0,
+     "r": 40,
+     "ms": 25976000
+    }
+   },
+   "slowedDownloads": 16,
+   "months": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    338,
+    801,
+    476
+   ],
+   "eligibility": {
+    "rewind": true,
+    "topSong": true,
+    "topArtists": true,
+    "clock": true,
+    "sound": true,
+    "effects": true,
+    "months": 3,
+    "progress": {
+     "minutes": 1615,
+     "plays": 538,
+     "days": 53
+    }
+   }
+  },
+  "2026-10": {
+   "period": "2026-10",
+   "minutes": 338,
+   "plays": 115,
+   "skips": 16,
+   "uniqueSongs": 47,
+   "uniqueArtists": 50,
+   "daysListened": 12,
+   "longestStreak": 12,
+   "minutesDelta": null,
+   "topSongs": [
+    {
+     "k": "1nGbswCYNH8",
+     "plays": 9,
+     "ms": 1754000,
+     "rank": 1
+    },
+    {
+     "k": "1G4isv_Fylg",
+     "plays": 9,
+     "ms": 1687000,
+     "rank": 2
+    },
+    {
+     "k": "25ROFXjoaAU",
+     "plays": 9,
+     "ms": 954000,
+     "rank": 3
+    },
+    {
+     "k": "0J2QdDbelmY",
+     "plays": 8,
+     "ms": 1337000,
+     "rank": 4
+    },
+    {
+     "k": "1DxxjGsRWYs",
+     "plays": 7,
+     "ms": 1083000,
+     "rank": 5
+    },
+    {
+     "k": "3MqUW5txLjs",
+     "plays": 6,
+     "ms": 1320000,
+     "rank": 6
+    },
+    {
+     "k": "3OnnDqH6Wj8",
+     "plays": 6,
+     "ms": 1310000,
+     "rank": 7
+    },
+    {
+     "k": "2Y6Nne8RvaA",
+     "plays": 5,
+     "ms": 979000,
+     "rank": 8
+    },
+    {
+     "k": "-q6gUoJgZCM",
+     "plays": 5,
+     "ms": 933000,
+     "rank": 9
+    },
+    {
+     "k": "2ggzxInyzVE",
+     "plays": 4,
+     "ms": 733000,
+     "rank": 10
+    },
+    {
+     "k": "2vjPBrBU-TM",
+     "plays": 4,
+     "ms": 655000,
+     "rank": 11
+    },
+    {
+     "k": "33SkVA21usI",
+     "plays": 4,
+     "ms": 565000,
+     "rank": 12
+    },
+    {
+     "k": "SND2LY0s8FE",
+     "plays": 2,
+     "ms": 452000,
+     "rank": 13
+    },
+    {
+     "k": "TTOPBQhrvtQ",
+     "plays": 2,
+     "ms": 430000,
+     "rank": 14
+    },
+    {
+     "k": "XAVLUYDtCCw",
+     "plays": 2,
+     "ms": 291000,
+     "rank": 15
+    },
+    {
+     "k": "C-u5WLJ9Yk4",
+     "plays": 2,
+     "ms": 221000,
+     "rank": 16
+    },
+    {
+     "k": "47dtFZ8CFo8",
+     "plays": 1,
+     "ms": 254000,
+     "rank": 17
+    },
+    {
+     "k": "zgaCZOQCpp8",
+     "plays": 1,
+     "ms": 253000,
+     "rank": 18
+    },
+    {
+     "k": "pa14VNsdSYM",
+     "plays": 1,
+     "ms": 247000,
+     "rank": 19
+    },
+    {
+     "k": "pBI3lc18k8Q",
+     "plays": 1,
+     "ms": 242000,
+     "rank": 20
+    },
+    {
+     "k": "6Cp6mKbRTQY",
+     "plays": 1,
+     "ms": 241000,
+     "rank": 21
+    },
+    {
+     "k": "NbUlRfLmJ6o",
+     "plays": 1,
+     "ms": 225000,
+     "rank": 22
+    },
+    {
+     "k": "KQ6zr6kCPj8",
+     "plays": 1,
+     "ms": 220000,
+     "rank": 23
+    },
+    {
+     "k": "vA2Lc9c3qN0",
+     "plays": 1,
+     "ms": 219000,
+     "rank": 24
+    },
+    {
+     "k": "jjmj1Ovu-Lw",
+     "plays": 1,
+     "ms": 215000,
+     "rank": 25
+    },
+    {
+     "k": "4G6QDNC4jPs",
+     "plays": 1,
+     "ms": 213000,
+     "rank": 26
+    },
+    {
+     "k": "HMUDVMiITOU",
+     "plays": 1,
+     "ms": 210000,
+     "rank": 27
+    },
+    {
+     "k": "60ItHLz5WEA",
+     "plays": 1,
+     "ms": 202000,
+     "rank": 28
+    },
+    {
+     "k": "4F_RCWVoL4s",
+     "plays": 1,
+     "ms": 202000,
+     "rank": 29
+    },
+    {
+     "k": "LS2ifrLAadU",
+     "plays": 1,
+     "ms": 193000,
+     "rank": 30
+    },
+    {
+     "k": "e-syzbglE6g",
+     "plays": 1,
+     "ms": 185000,
+     "rank": 31
+    },
+    {
+     "k": "IUgL_dUWS5w",
+     "plays": 1,
+     "ms": 183000,
+     "rank": 32
+    },
+    {
+     "k": "F57P9C4SAW4",
+     "plays": 1,
+     "ms": 178000,
+     "rank": 33
+    },
+    {
+     "k": "ebXbLfLACGM",
+     "plays": 1,
+     "ms": 175000,
+     "rank": 34
+    },
+    {
+     "k": "ELrB1W-zh60",
+     "plays": 1,
+     "ms": 174000,
+     "rank": 35
+    },
+    {
+     "k": "H78YW7ycuwI",
+     "plays": 1,
+     "ms": 165000,
+     "rank": 36
+    },
+    {
+     "k": "ey6r2MJBfOs",
+     "plays": 1,
+     "ms": 158000,
+     "rank": 37
+    },
+    {
+     "k": "t7bQwwqW-Hc",
+     "plays": 1,
+     "ms": 155000,
+     "rank": 38
+    },
+    {
+     "k": "CCHdMIEGaaM",
+     "plays": 1,
+     "ms": 154000,
+     "rank": 39
+    },
+    {
+     "k": "jJPMnTXl63E",
+     "plays": 1,
+     "ms": 149000,
+     "rank": 40
+    },
+    {
+     "k": "m7qM_KG3eyc",
+     "plays": 1,
+     "ms": 147000,
+     "rank": 41
+    },
+    {
+     "k": "C-dvTjK_07c",
+     "plays": 1,
+     "ms": 146000,
+     "rank": 42
+    },
+    {
+     "k": "byxFUKxhT3s",
+     "plays": 1,
+     "ms": 145000,
+     "rank": 43
+    },
+    {
+     "k": "FmrKm7q-V6c",
+     "plays": 1,
+     "ms": 144000,
+     "rank": 44
+    },
+    {
+     "k": "fWNaR-rxAic",
+     "plays": 1,
+     "ms": 89000,
+     "rank": 45
+    },
+    {
+     "k": "JSY6vBPunpY",
+     "plays": 1,
+     "ms": 59000,
+     "rank": 46
+    },
+    {
+     "k": "yHKXRcZxpG8",
+     "plays": 1,
+     "ms": 53000,
+     "rank": 47
+    }
+   ],
+   "topArtists": [
+    {
+     "key": "himxn",
+     "name": "HIMXN",
+     "plays": 9,
+     "ms": 1754000,
+     "rank": 1
+    },
+    {
+     "key": "nulteex",
+     "name": "Nulteex",
+     "plays": 9,
+     "ms": 1754000,
+     "rank": 2
+    },
+    {
+     "key": "coldplay",
+     "name": "Coldplay",
+     "plays": 9,
+     "ms": 1687000,
+     "rank": 3
+    },
+    {
+     "key": "pitbull",
+     "name": "Pitbull",
+     "plays": 7,
+     "ms": 1467000,
+     "rank": 4
+    },
+    {
+     "key": "thewhitestripes",
+     "name": "The White Stripes",
+     "plays": 8,
+     "ms": 1337000,
+     "rank": 5
+    },
+    {
+     "key": "florida",
+     "name": "Flo Rida",
+     "plays": 6,
+     "ms": 1310000,
+     "rank": 6
+    },
+    {
+     "key": "cleanbandit",
+     "name": "Clean Bandit",
+     "plays": 7,
+     "ms": 1083000,
+     "rank": 7
+    },
+    {
+     "key": "cookinon3burners",
+     "name": "Cookin' on 3 Burners",
+     "plays": 5,
+     "ms": 979000,
+     "rank": 8
+    },
+    {
+     "key": "kungs",
+     "name": "Kungs",
+     "plays": 5,
+     "ms": 979000,
+     "rank": 9
+    },
+    {
+     "key": "avicii",
+     "name": "Avicii",
+     "plays": 6,
+     "ms": 971000,
+     "rank": 10
+    },
+    {
+     "key": "thechainsmokers",
+     "name": "The Chainsmokers",
+     "plays": 9,
+     "ms": 954000,
+     "rank": 11
+    },
+    {
+     "key": "adele",
+     "name": "Adele",
+     "plays": 5,
+     "ms": 933000,
+     "rank": 12
+    },
+    {
+     "key": "ladygaga",
+     "name": "Lady Gaga",
+     "plays": 4,
+     "ms": 841000,
+     "rank": 13
+    },
+    {
+     "key": "thewanted",
+     "name": "The Wanted",
+     "plays": 4,
+     "ms": 733000,
+     "rank": 14
+    },
+    {
+     "key": "sia",
+     "name": "Sia",
+     "plays": 4,
+     "ms": 655000,
+     "rank": 15
+    },
+    {
+     "key": "hozier",
+     "name": "Hozier",
+     "plays": 2,
+     "ms": 452000,
+     "rank": 16
+    },
+    {
+     "key": "phonkkiller",
+     "name": "Phonk Killer",
+     "plays": 2,
+     "ms": 357000,
+     "rank": 17
+    },
+    {
+     "key": "taylorswift",
+     "name": "Taylor Swift",
+     "plays": 2,
+     "ms": 291000,
+     "rank": 18
+    },
+    {
+     "key": "capitalcities",
+     "name": "Capital Cities",
+     "plays": 1,
+     "ms": 254000,
+     "rank": 19
+    },
+    {
+     "key": "brunomars",
+     "name": "Bruno Mars",
+     "plays": 1,
+     "ms": 253000,
+     "rank": 20
+    },
+    {
+     "key": "rihanna",
+     "name": "Rihanna",
+     "plays": 1,
+     "ms": 247000,
+     "rank": 21
+    },
+    {
+     "key": "jasonderulo",
+     "name": "Jason Derulo",
+     "plays": 1,
+     "ms": 242000,
+     "rank": 22
+    },
+    {
+     "key": "demilovato",
+     "name": "Demi Lovato",
+     "plays": 1,
+     "ms": 225000,
+     "rank": 23
+    },
+    {
+     "key": "britneyspears",
+     "name": "Britney Spears",
+     "plays": 2,
+     "ms": 221000,
+     "rank": 24
+    },
+    {
+     "key": "lmfao",
+     "name": "LMFAO",
+     "plays": 1,
+     "ms": 220000,
+     "rank": 25
+    },
+    {
+     "key": "mileycyrus",
+     "name": "Miley Cyrus",
+     "plays": 1,
+     "ms": 219000,
+     "rank": 26
+    },
+    {
+     "key": "onerepublic",
+     "name": "OneRepublic",
+     "plays": 1,
+     "ms": 215000,
+     "rank": 27
+    },
+    {
+     "key": "cascada",
+     "name": "Cascada",
+     "plays": 1,
+     "ms": 213000,
+     "rank": 28
+    },
+    {
+     "key": "djsnake",
+     "name": "DJ Snake",
+     "plays": 1,
+     "ms": 210000,
+     "rank": 29
+    },
+    {
+     "key": "liljon",
+     "name": "Lil Jon",
+     "plays": 1,
+     "ms": 210000,
+     "rank": 30
+    },
+    {
+     "key": "alanwalker",
+     "name": "Alan Walker",
+     "plays": 1,
+     "ms": 202000,
+     "rank": 31
+    },
+    {
+     "key": "neildiamond",
+     "name": "Neil Diamond",
+     "plays": 1,
+     "ms": 202000,
+     "rank": 32
+    },
+    {
+     "key": "alessiacara",
+     "name": "Alessia Cara",
+     "plays": 1,
+     "ms": 193000,
+     "rank": 33
+    },
+    {
+     "key": "zedd",
+     "name": "Zedd",
+     "plays": 1,
+     "ms": 193000,
+     "rank": 34
+    },
+    {
+     "key": "backstreetboys",
+     "name": "Backstreet Boys",
+     "plays": 1,
+     "ms": 185000,
+     "rank": 35
+    },
+    {
+     "key": "moondeity",
+     "name": "MoonDeity",
+     "plays": 1,
+     "ms": 183000,
+     "rank": 36
+    },
+    {
+     "key": "katyperry",
+     "name": "Katy Perry",
+     "plays": 1,
+     "ms": 178000,
+     "rank": 37
+    },
+    {
+     "key": "calvinharris",
+     "name": "Calvin Harris",
+     "plays": 1,
+     "ms": 175000,
+     "rank": 38
+    },
+    {
+     "key": "phoromane",
+     "name": "PHOROMANE",
+     "plays": 1,
+     "ms": 174000,
+     "rank": 39
+    },
+    {
+     "key": "shaboozey",
+     "name": "Shaboozey",
+     "plays": 1,
+     "ms": 155000,
+     "rank": 40
+    },
+    {
+     "key": "daftpunk",
+     "name": "Daft Punk",
+     "plays": 1,
+     "ms": 154000,
+     "rank": 41
+    },
+    {
+     "key": "powfu",
+     "name": "Powfu",
+     "plays": 1,
+     "ms": 149000,
+     "rank": 42
+    },
+    {
+     "key": "usher",
+     "name": "Usher",
+     "plays": 1,
+     "ms": 146000,
+     "rank": 43
+    },
+    {
+     "key": "alexwarren",
+     "name": "Alex Warren",
+     "plays": 1,
+     "ms": 145000,
+     "rank": 44
+    },
+    {
+     "key": "rjpasin",
+     "name": "RJ Pasin",
+     "plays": 1,
+     "ms": 144000,
+     "rank": 45
+    },
+    {
+     "key": "ptasinski",
+     "name": "ptasinski",
+     "plays": 1,
+     "ms": 144000,
+     "rank": 46
+    },
+    {
+     "key": "carlyraejepsen",
+     "name": "Carly Rae Jepsen",
+     "plays": 1,
+     "ms": 89000,
+     "rank": 47
+    },
+    {
+     "key": "desmeon",
+     "name": "Desmeon",
+     "plays": 1,
+     "ms": 59000,
+     "rank": 48
+    },
+    {
+     "key": "irokz",
+     "name": "Irokz",
+     "plays": 1,
+     "ms": 53000,
+     "rank": 49
+    },
+    {
+     "key": "tonijordanperret",
+     "name": "Toni Jordan PERRET",
+     "plays": 1,
+     "ms": 53000,
+     "rank": 50
+    }
+   ],
+   "hours": [
+    0,
+    20,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    23,
+    0,
+    0,
+    0,
+    20,
+    3,
+    0,
+    0,
+    0,
+    8,
+    0,
+    0,
+    0,
+    35,
+    4,
+    2
+   ],
+   "weekdays": [
+    13,
+    5,
+    18,
+    17,
+    27,
+    16,
+    19
+   ],
+   "firstListen": {
+    "k": "-q6gUoJgZCM",
+    "t": 1792477274419
+   },
+   "sound": {
+    "speedX1000": 945,
+    "pitchCents": -66,
+    "bassX10": 9,
+    "reverbPct": 15,
+    "persona": "Mixed",
+    "effectsPct": 69
+   },
+   "fx": {
+    "neverNormal": [
+     "1G4isv_Fylg"
+    ],
+    "neverChanged": [],
+    "favourite": {
+     "s": 800,
+     "p": -300,
+     "b": 0,
+     "r": 40,
+     "ms": 5917000
+    }
+   },
+   "slowedDownloads": 5,
+   "months": null,
+   "eligibility": {
+    "rewind": true,
+    "topSong": true,
+    "topArtists": true,
+    "clock": true,
+    "sound": true,
+    "effects": true,
+    "months": 0,
+    "progress": {
+     "minutes": 338,
+     "plays": 115,
+     "days": 12
+    }
+   }
+  },
+  "2026-11": {
+   "period": "2026-11",
+   "minutes": 801,
+   "plays": 270,
+   "skips": 38,
+   "uniqueSongs": 83,
+   "uniqueArtists": 81,
+   "daysListened": 26,
+   "longestStreak": 12,
+   "minutesDelta": 137,
+   "topSongs": [
+    {
+     "k": "1DxxjGsRWYs",
+     "plays": 19,
+     "ms": 3218000,
+     "rank": 1
+    },
+    {
+     "k": "3OnnDqH6Wj8",
+     "plays": 17,
+     "ms": 2947000,
+     "rank": 2
+    },
+    {
+     "k": "2Y6Nne8RvaA",
+     "plays": 16,
+     "ms": 3440000,
+     "rank": 3
+    },
+    {
+     "k": "2vjPBrBU-TM",
+     "plays": 16,
+     "ms": 2672000,
+     "rank": 4
+    },
+    {
+     "k": "0J2QdDbelmY",
+     "plays": 16,
+     "ms": 2647000,
+     "rank": 5
+    },
+    {
+     "k": "2ggzxInyzVE",
+     "plays": 15,
+     "ms": 2764000,
+     "rank": 6
+    },
+    {
+     "k": "33SkVA21usI",
+     "plays": 15,
+     "ms": 2581000,
+     "rank": 7
+    },
+    {
+     "k": "1nGbswCYNH8",
+     "plays": 14,
+     "ms": 2149000,
+     "rank": 8
+    },
+    {
+     "k": "-q6gUoJgZCM",
+     "plays": 12,
+     "ms": 2283000,
+     "rank": 9
+    },
+    {
+     "k": "1G4isv_Fylg",
+     "plays": 12,
+     "ms": 2193000,
+     "rank": 10
+    },
+    {
+     "k": "3MqUW5txLjs",
+     "plays": 12,
+     "ms": 2130000,
+     "rank": 11
+    },
+    {
+     "k": "25ROFXjoaAU",
+     "plays": 7,
+     "ms": 1317000,
+     "rank": 12
+    },
+    {
+     "k": "KQ6zr6kCPj8",
+     "plays": 3,
+     "ms": 719000,
+     "rank": 13
+    },
+    {
+     "k": "e-syzbglE6g",
+     "plays": 3,
+     "ms": 646000,
+     "rank": 14
+    },
+    {
+     "k": "byxFUKxhT3s",
+     "plays": 3,
+     "ms": 568000,
+     "rank": 15
+    },
+    {
+     "k": "jjmj1Ovu-Lw",
+     "plays": 3,
+     "ms": 557000,
+     "rank": 16
+    },
+    {
+     "k": "yHKXRcZxpG8",
+     "plays": 3,
+     "ms": 269000,
+     "rank": 17
+    },
+    {
+     "k": "gbhj5eh-L2k",
+     "plays": 2,
+     "ms": 463000,
+     "rank": 18
+    },
+    {
+     "k": "zOHj9tHLBgY",
+     "plays": 2,
+     "ms": 434000,
+     "rank": 19
+    },
+    {
+     "k": "FmrKm7q-V6c",
+     "plays": 2,
+     "ms": 432000,
+     "rank": 20
+    },
+    {
+     "k": "fbHbTBP_u7U",
+     "plays": 2,
+     "ms": 428000,
+     "rank": 21
+    },
+    {
+     "k": "TTOPBQhrvtQ",
+     "plays": 2,
+     "ms": 421000,
+     "rank": 22
+    },
+    {
+     "k": "vceSxhpGcIo",
+     "plays": 2,
+     "ms": 402000,
+     "rank": 23
+    },
+    {
+     "k": "FcxyJ2P8J-g",
+     "plays": 2,
+     "ms": 396000,
+     "rank": 24
+    },
+    {
+     "k": "tKml80alH3Y",
+     "plays": 2,
+     "ms": 380000,
+     "rank": 25
+    },
+    {
+     "k": "uS9A9lqd7-k",
+     "plays": 2,
+     "ms": 378000,
+     "rank": 26
+    },
+    {
+     "k": "H5v3kku4y6Q",
+     "plays": 2,
+     "ms": 370000,
+     "rank": 27
+    },
+    {
+     "k": "qKOMEWKrvb4",
+     "plays": 2,
+     "ms": 353000,
+     "rank": 28
+    },
+    {
+     "k": "papuvlVeZg8",
+     "plays": 2,
+     "ms": 314000,
+     "rank": 29
+    },
+    {
+     "k": "G83t6zH9Axk",
+     "plays": 2,
+     "ms": 256000,
+     "rank": 30
+    },
+    {
+     "k": "6Cp6mKbRTQY",
+     "plays": 2,
+     "ms": 238000,
+     "rank": 31
+    },
+    {
+     "k": "5y_KJAg8bHI",
+     "plays": 2,
+     "ms": 232000,
+     "rank": 32
+    },
+    {
+     "k": "Sv6dMFF_yts",
+     "plays": 2,
+     "ms": 203000,
+     "rank": 33
+    },
+    {
+     "k": "t7bQwwqW-Hc",
+     "plays": 2,
+     "ms": 195000,
+     "rank": 34
+    },
+    {
+     "k": "yofPjYpw3W0",
+     "plays": 2,
+     "ms": 58000,
+     "rank": 35
+    },
+    {
+     "k": "X8HUhFSLnl0",
+     "plays": 1,
+     "ms": 258000,
+     "rank": 36
+    },
+    {
+     "k": "OF04pKp-r9o",
+     "plays": 1,
+     "ms": 250000,
+     "rank": 37
+    },
+    {
+     "k": "EPtrQpx9VDw",
+     "plays": 1,
+     "ms": 250000,
+     "rank": 38
+    },
+    {
+     "k": "yd8jh9QYfEs",
+     "plays": 1,
+     "ms": 249000,
+     "rank": 39
+    },
+    {
+     "k": "mNEUkkoUoIA",
+     "plays": 1,
+     "ms": 238000,
+     "rank": 40
+    },
+    {
+     "k": "KxnpFKZowcs",
+     "plays": 1,
+     "ms": 233000,
+     "rank": 41
+    },
+    {
+     "k": "60ItHLz5WEA",
+     "plays": 1,
+     "ms": 232000,
+     "rank": 42
+    },
+    {
+     "k": "Wa5B22KAkEk",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 43
+    },
+    {
+     "k": "QK8mJJJvaes",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 44
+    },
+    {
+     "k": "JSY6vBPunpY",
+     "plays": 1,
+     "ms": 227000,
+     "rank": 45
+    },
+    {
+     "k": "bbdsIR4UHDg",
+     "plays": 1,
+     "ms": 227000,
+     "rank": 46
+    },
+    {
+     "k": "dvgZkm1xWPE",
+     "plays": 1,
+     "ms": 225000,
+     "rank": 47
+    },
+    {
+     "k": "aO3ip1gN1vg",
+     "plays": 1,
+     "ms": 225000,
+     "rank": 48
+    },
+    {
+     "k": "4NRXx6U8ABQ",
+     "plays": 1,
+     "ms": 224000,
+     "rank": 49
+    },
+    {
+     "k": "NbUlRfLmJ6o",
+     "plays": 1,
+     "ms": 223000,
+     "rank": 50
+    }
+   ],
+   "topArtists": [
+    {
+     "key": "cleanbandit",
+     "name": "Clean Bandit",
+     "plays": 21,
+     "ms": 3532000,
+     "rank": 1
+    },
+    {
+     "key": "cookinon3burners",
+     "name": "Cookin' on 3 Burners",
+     "plays": 16,
+     "ms": 3440000,
+     "rank": 2
+    },
+    {
+     "key": "kungs",
+     "name": "Kungs",
+     "plays": 16,
+     "ms": 3440000,
+     "rank": 3
+    },
+    {
+     "key": "avicii",
+     "name": "Avicii",
+     "plays": 19,
+     "ms": 3051000,
+     "rank": 4
+    },
+    {
+     "key": "florida",
+     "name": "Flo Rida",
+     "plays": 17,
+     "ms": 2947000,
+     "rank": 5
+    },
+    {
+     "key": "thewanted",
+     "name": "The Wanted",
+     "plays": 15,
+     "ms": 2764000,
+     "rank": 6
+    },
+    {
+     "key": "sia",
+     "name": "Sia",
+     "plays": 16,
+     "ms": 2672000,
+     "rank": 7
+    },
+    {
+     "key": "thewhitestripes",
+     "name": "The White Stripes",
+     "plays": 16,
+     "ms": 2647000,
+     "rank": 8
+    },
+    {
+     "key": "pitbull",
+     "name": "Pitbull",
+     "plays": 14,
+     "ms": 2504000,
+     "rank": 9
+    },
+    {
+     "key": "coldplay",
+     "name": "Coldplay",
+     "plays": 13,
+     "ms": 2418000,
+     "rank": 10
+    },
+    {
+     "key": "adele",
+     "name": "Adele",
+     "plays": 12,
+     "ms": 2283000,
+     "rank": 11
+    },
+    {
+     "key": "himxn",
+     "name": "HIMXN",
+     "plays": 14,
+     "ms": 2149000,
+     "rank": 12
+    },
+    {
+     "key": "nulteex",
+     "name": "Nulteex",
+     "plays": 14,
+     "ms": 2149000,
+     "rank": 13
+    },
+    {
+     "key": "thechainsmokers",
+     "name": "The Chainsmokers",
+     "plays": 7,
+     "ms": 1317000,
+     "rank": 14
+    },
+    {
+     "key": "katyperry",
+     "name": "Katy Perry",
+     "plays": 4,
+     "ms": 863000,
+     "rank": 15
+    },
+    {
+     "key": "onerepublic",
+     "name": "OneRepublic",
+     "plays": 4,
+     "ms": 795000,
+     "rank": 16
+    },
+    {
+     "key": "lmfao",
+     "name": "LMFAO",
+     "plays": 3,
+     "ms": 719000,
+     "rank": 17
+    },
+    {
+     "key": "backstreetboys",
+     "name": "Backstreet Boys",
+     "plays": 3,
+     "ms": 646000,
+     "rank": 18
+    },
+    {
+     "key": "ladygaga",
+     "name": "Lady Gaga",
+     "plays": 4,
+     "ms": 643000,
+     "rank": 19
+    },
+    {
+     "key": "wizkhalifa",
+     "name": "Wiz Khalifa",
+     "plays": 3,
+     "ms": 620000,
+     "rank": 20
+    },
+    {
+     "key": "alexwarren",
+     "name": "Alex Warren",
+     "plays": 3,
+     "ms": 568000,
+     "rank": 21
+    },
+    {
+     "key": "rihanna",
+     "name": "Rihanna",
+     "plays": 2,
+     "ms": 499000,
+     "rank": 22
+    },
+    {
+     "key": "nxght",
+     "name": "!Nxght",
+     "plays": 2,
+     "ms": 463000,
+     "rank": 23
+    },
+    {
+     "key": "znvuty",
+     "name": "ZNVUTY",
+     "plays": 2,
+     "ms": 463000,
+     "rank": 24
+    },
+    {
+     "key": "qaraqshy",
+     "name": "qaraqshy",
+     "plays": 2,
+     "ms": 463000,
+     "rank": 25
+    },
+    {
+     "key": "rjpasin",
+     "name": "RJ Pasin",
+     "plays": 2,
+     "ms": 432000,
+     "rank": 26
+    },
+    {
+     "key": "ptasinski",
+     "name": "ptasinski",
+     "plays": 2,
+     "ms": 432000,
+     "rank": 27
+    },
+    {
+     "key": "nf",
+     "name": "NF",
+     "plays": 2,
+     "ms": 428000,
+     "rank": 28
+    },
+    {
+     "key": "flamerunner",
+     "name": "Flame Runner",
+     "plays": 2,
+     "ms": 402000,
+     "rank": 29
+    },
+    {
+     "key": "davidguetta",
+     "name": "David Guetta",
+     "plays": 2,
+     "ms": 398000,
+     "rank": 30
+    },
+    {
+     "key": "rammstein",
+     "name": "Rammstein",
+     "plays": 2,
+     "ms": 396000,
+     "rank": 31
+    },
+    {
+     "key": "demilovato",
+     "name": "Demi Lovato",
+     "plays": 2,
+     "ms": 390000,
+     "rank": 32
+    },
+    {
+     "key": "mylessmith",
+     "name": "Myles Smith",
+     "plays": 2,
+     "ms": 380000,
+     "rank": 33
+    },
+    {
+     "key": "theblackeyedpeas",
+     "name": "The Black Eyed Peas",
+     "plays": 2,
+     "ms": 378000,
+     "rank": 34
+    },
+    {
+     "key": "harrystyles",
+     "name": "Harry Styles",
+     "plays": 2,
+     "ms": 370000,
+     "rank": 35
+    },
+    {
+     "key": "bensonboone",
+     "name": "Benson Boone",
+     "plays": 2,
+     "ms": 353000,
+     "rank": 36
+    },
+    {
+     "key": "irokz",
+     "name": "Irokz",
+     "plays": 3,
+     "ms": 269000,
+     "rank": 37
+    },
+    {
+     "key": "tonijordanperret",
+     "name": "Toni Jordan PERRET",
+     "plays": 3,
+     "ms": 269000,
+     "rank": 38
+    },
+    {
+     "key": "walkthemoon",
+     "name": "WALK THE MOON",
+     "plays": 1,
+     "ms": 258000,
+     "rank": 39
+    },
+    {
+     "key": "charlixcx",
+     "name": "Charli XCX",
+     "plays": 2,
+     "ms": 256000,
+     "rank": 40
+    },
+    {
+     "key": "iconapop",
+     "name": "Icona Pop",
+     "plays": 2,
+     "ms": 256000,
+     "rank": 41
+    },
+    {
+     "key": "kesha",
+     "name": "Kesha",
+     "plays": 1,
+     "ms": 250000,
+     "rank": 42
+    },
+    {
+     "key": "alanwalker",
+     "name": "Alan Walker",
+     "plays": 1,
+     "ms": 232000,
+     "rank": 43
+    },
+    {
+     "key": "macklemore",
+     "name": "MACKLEMORE",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 44
+    },
+    {
+     "key": "ryanlewis",
+     "name": "RYAN LEWIS",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 45
+    },
+    {
+     "key": "snoopdogg",
+     "name": "Snoop Dogg",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 46
+    },
+    {
+     "key": "desmeon",
+     "name": "Desmeon",
+     "plays": 1,
+     "ms": 227000,
+     "rank": 47
+    },
+    {
+     "key": "maroon5",
+     "name": "Maroon 5",
+     "plays": 1,
+     "ms": 227000,
+     "rank": 48
+    },
+    {
+     "key": "joanjettandtheblackhearts",
+     "name": "Joan Jett and the Blackhearts",
+     "plays": 1,
+     "ms": 225000,
+     "rank": 49
+    },
+    {
+     "key": "mileycyrus",
+     "name": "Miley Cyrus",
+     "plays": 2,
+     "ms": 224000,
+     "rank": 50
+    }
+   ],
+   "hours": [
+    4,
+    8,
+    4,
+    0,
+    0,
+    0,
+    0,
+    0,
+    84,
+    7,
+    0,
+    0,
+    21,
+    0,
+    0,
+    3,
+    0,
+    49,
+    6,
+    0,
+    0,
+    40,
+    15,
+    29
+   ],
+   "weekdays": [
+    49,
+    39,
+    6,
+    36,
+    51,
+    64,
+    25
+   ],
+   "firstListen": {
+    "k": "-q6gUoJgZCM",
+    "t": 1793509322857
+   },
+   "sound": {
+    "speedX1000": 957,
+    "pitchCents": -54,
+    "bassX10": 8,
+    "reverbPct": 15,
+    "persona": "Mixed",
+    "effectsPct": 70
+   },
+   "fx": {
+    "neverNormal": [
+     "2ggzxInyzVE",
+     "1G4isv_Fylg"
+    ],
+    "neverChanged": [],
+    "favourite": {
+     "s": 800,
+     "p": -300,
+     "b": 0,
+     "r": 40,
+     "ms": 13287000
+    }
+   },
+   "slowedDownloads": 13,
+   "months": null,
+   "eligibility": {
+    "rewind": true,
+    "topSong": true,
+    "topArtists": true,
+    "clock": true,
+    "sound": true,
+    "effects": true,
+    "months": 0,
+    "progress": {
+     "minutes": 801,
+     "plays": 270,
+     "days": 26
+    }
+   }
+  },
+  "2026-12": {
+   "period": "2026-12",
+   "minutes": 476,
+   "plays": 153,
+   "skips": 25,
+   "uniqueSongs": 51,
+   "uniqueArtists": 49,
+   "daysListened": 15,
+   "longestStreak": 6,
+   "minutesDelta": -41,
+   "topSongs": [
+    {
+     "k": "25ROFXjoaAU",
+     "plays": 14,
+     "ms": 2225000,
+     "rank": 1
+    },
+    {
+     "k": "2vjPBrBU-TM",
+     "plays": 12,
+     "ms": 2078000,
+     "rank": 2
+    },
+    {
+     "k": "3MqUW5txLjs",
+     "plays": 11,
+     "ms": 2324000,
+     "rank": 3
+    },
+    {
+     "k": "1DxxjGsRWYs",
+     "plays": 11,
+     "ms": 2173000,
+     "rank": 4
+    },
+    {
+     "k": "33SkVA21usI",
+     "plays": 11,
+     "ms": 2049000,
+     "rank": 5
+    },
+    {
+     "k": "3OnnDqH6Wj8",
+     "plays": 9,
+     "ms": 1551000,
+     "rank": 6
+    },
+    {
+     "k": "2Y6Nne8RvaA",
+     "plays": 8,
+     "ms": 1593000,
+     "rank": 7
+    },
+    {
+     "k": "1G4isv_Fylg",
+     "plays": 8,
+     "ms": 1396000,
+     "rank": 8
+    },
+    {
+     "k": "1nGbswCYNH8",
+     "plays": 7,
+     "ms": 1348000,
+     "rank": 9
+    },
+    {
+     "k": "0J2QdDbelmY",
+     "plays": 6,
+     "ms": 1032000,
+     "rank": 10
+    },
+    {
+     "k": "2ggzxInyzVE",
+     "plays": 4,
+     "ms": 874000,
+     "rank": 11
+    },
+    {
+     "k": "-q6gUoJgZCM",
+     "plays": 4,
+     "ms": 789000,
+     "rank": 12
+    },
+    {
+     "k": "gbhj5eh-L2k",
+     "plays": 2,
+     "ms": 471000,
+     "rank": 13
+    },
+    {
+     "k": "G7KNmW9a75Y",
+     "plays": 2,
+     "ms": 462000,
+     "rank": 14
+    },
+    {
+     "k": "EPtrQpx9VDw",
+     "plays": 2,
+     "ms": 444000,
+     "rank": 15
+    },
+    {
+     "k": "eBo7BqQCFPI",
+     "plays": 2,
+     "ms": 415000,
+     "rank": 16
+    },
+    {
+     "k": "jjmj1Ovu-Lw",
+     "plays": 2,
+     "ms": 397000,
+     "rank": 17
+    },
+    {
+     "k": "Iurs-gVL48Y",
+     "plays": 2,
+     "ms": 295000,
+     "rank": 18
+    },
+    {
+     "k": "fbHbTBP_u7U",
+     "plays": 2,
+     "ms": 271000,
+     "rank": 19
+    },
+    {
+     "k": "yofPjYpw3W0",
+     "plays": 2,
+     "ms": 236000,
+     "rank": 20
+    },
+    {
+     "k": "NdzOv1t8Ie4",
+     "plays": 2,
+     "ms": 198000,
+     "rank": 21
+    },
+    {
+     "k": "yd8jh9QYfEs",
+     "plays": 1,
+     "ms": 259000,
+     "rank": 22
+    },
+    {
+     "k": "jUjDcqdvCrk",
+     "plays": 1,
+     "ms": 259000,
+     "rank": 23
+    },
+    {
+     "k": "Mxv7O6BkJeE",
+     "plays": 1,
+     "ms": 257000,
+     "rank": 24
+    },
+    {
+     "k": "sY8aL17tusg",
+     "plays": 1,
+     "ms": 247000,
+     "rank": 25
+    },
+    {
+     "k": "SDTZ7iX4vTQ",
+     "plays": 1,
+     "ms": 246000,
+     "rank": 26
+    },
+    {
+     "k": "ey6r2MJBfOs",
+     "plays": 1,
+     "ms": 244000,
+     "rank": 27
+    },
+    {
+     "k": "PsO6ZnUZI0g",
+     "plays": 1,
+     "ms": 240000,
+     "rank": 28
+    },
+    {
+     "k": "uSg3Y4oYGv8",
+     "plays": 1,
+     "ms": 238000,
+     "rank": 29
+    },
+    {
+     "k": "vA2Lc9c3qN0",
+     "plays": 1,
+     "ms": 237000,
+     "rank": 30
+    },
+    {
+     "k": "6Cp6mKbRTQY",
+     "plays": 1,
+     "ms": 236000,
+     "rank": 31
+    },
+    {
+     "k": "fPO76Jlnz6c",
+     "plays": 1,
+     "ms": 236000,
+     "rank": 32
+    },
+    {
+     "k": "td7R2uxoyDw",
+     "plays": 1,
+     "ms": 232000,
+     "rank": 33
+    },
+    {
+     "k": "FmrKm7q-V6c",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 34
+    },
+    {
+     "k": "papuvlVeZg8",
+     "plays": 1,
+     "ms": 223000,
+     "rank": 35
+    },
+    {
+     "k": "pBI3lc18k8Q",
+     "plays": 1,
+     "ms": 204000,
+     "rank": 36
+    },
+    {
+     "k": "F57P9C4SAW4",
+     "plays": 1,
+     "ms": 202000,
+     "rank": 37
+    },
+    {
+     "k": "h-gu0jzTHLw",
+     "plays": 1,
+     "ms": 196000,
+     "rank": 38
+    },
+    {
+     "k": "E07s5ZYygMg",
+     "plays": 1,
+     "ms": 189000,
+     "rank": 39
+    },
+    {
+     "k": "psuRGfAaju4",
+     "plays": 1,
+     "ms": 187000,
+     "rank": 40
+    },
+    {
+     "k": "CCHdMIEGaaM",
+     "plays": 1,
+     "ms": 185000,
+     "rank": 41
+    },
+    {
+     "k": "CyTu5Av7AF8",
+     "plays": 1,
+     "ms": 181000,
+     "rank": 42
+    },
+    {
+     "k": "47dtFZ8CFo8",
+     "plays": 1,
+     "ms": 172000,
+     "rank": 43
+    },
+    {
+     "k": "dvgZkm1xWPE",
+     "plays": 1,
+     "ms": 170000,
+     "rank": 44
+    },
+    {
+     "k": "IUgL_dUWS5w",
+     "plays": 1,
+     "ms": 165000,
+     "rank": 45
+    },
+    {
+     "k": "IPXIgEAGe4U",
+     "plays": 1,
+     "ms": 165000,
+     "rank": 46
+    },
+    {
+     "k": "mNEUkkoUoIA",
+     "plays": 1,
+     "ms": 154000,
+     "rank": 47
+    },
+    {
+     "k": "UmyGVS5krMs",
+     "plays": 1,
+     "ms": 148000,
+     "rank": 48
+    },
+    {
+     "k": "QJO3ROT-A4E",
+     "plays": 1,
+     "ms": 140000,
+     "rank": 49
+    },
+    {
+     "k": "TTOPBQhrvtQ",
+     "plays": 1,
+     "ms": 52000,
+     "rank": 50
+    }
+   ],
+   "topArtists": [
+    {
+     "key": "cleanbandit",
+     "name": "Clean Bandit",
+     "plays": 13,
+     "ms": 2655000,
+     "rank": 1
+    },
+    {
+     "key": "thechainsmokers",
+     "name": "The Chainsmokers",
+     "plays": 15,
+     "ms": 2472000,
+     "rank": 2
+    },
+    {
+     "key": "pitbull",
+     "name": "Pitbull",
+     "plays": 11,
+     "ms": 2324000,
+     "rank": 3
+    },
+    {
+     "key": "avicii",
+     "name": "Avicii",
+     "plays": 12,
+     "ms": 2285000,
+     "rank": 4
+    },
+    {
+     "key": "sia",
+     "name": "Sia",
+     "plays": 12,
+     "ms": 2078000,
+     "rank": 5
+    },
+    {
+     "key": "cookinon3burners",
+     "name": "Cookin' on 3 Burners",
+     "plays": 8,
+     "ms": 1593000,
+     "rank": 6
+    },
+    {
+     "key": "kungs",
+     "name": "Kungs",
+     "plays": 8,
+     "ms": 1593000,
+     "rank": 7
+    },
+    {
+     "key": "coldplay",
+     "name": "Coldplay",
+     "plays": 9,
+     "ms": 1566000,
+     "rank": 8
+    },
+    {
+     "key": "florida",
+     "name": "Flo Rida",
+     "plays": 9,
+     "ms": 1551000,
+     "rank": 9
+    },
+    {
+     "key": "himxn",
+     "name": "HIMXN",
+     "plays": 7,
+     "ms": 1348000,
+     "rank": 10
+    },
+    {
+     "key": "nulteex",
+     "name": "Nulteex",
+     "plays": 7,
+     "ms": 1348000,
+     "rank": 11
+    },
+    {
+     "key": "thewhitestripes",
+     "name": "The White Stripes",
+     "plays": 6,
+     "ms": 1032000,
+     "rank": 12
+    },
+    {
+     "key": "thewanted",
+     "name": "The Wanted",
+     "plays": 4,
+     "ms": 874000,
+     "rank": 13
+    },
+    {
+     "key": "adele",
+     "name": "Adele",
+     "plays": 4,
+     "ms": 789000,
+     "rank": 14
+    },
+    {
+     "key": "rihanna",
+     "name": "Rihanna",
+     "plays": 3,
+     "ms": 703000,
+     "rank": 15
+    },
+    {
+     "key": "mileycyrus",
+     "name": "Miley Cyrus",
+     "plays": 3,
+     "ms": 699000,
+     "rank": 16
+    },
+    {
+     "key": "onerepublic",
+     "name": "OneRepublic",
+     "plays": 3,
+     "ms": 551000,
+     "rank": 17
+    },
+    {
+     "key": "nxght",
+     "name": "!Nxght",
+     "plays": 2,
+     "ms": 471000,
+     "rank": 18
+    },
+    {
+     "key": "znvuty",
+     "name": "ZNVUTY",
+     "plays": 2,
+     "ms": 471000,
+     "rank": 19
+    },
+    {
+     "key": "qaraqshy",
+     "name": "qaraqshy",
+     "plays": 2,
+     "ms": 471000,
+     "rank": 20
+    },
+    {
+     "key": "panicatthedisco",
+     "name": "Panic! At The Disco",
+     "plays": 2,
+     "ms": 422000,
+     "rank": 21
+    },
+    {
+     "key": "nellyfurtado",
+     "name": "Nelly Furtado",
+     "plays": 2,
+     "ms": 415000,
+     "rank": 22
+    },
+    {
+     "key": "katyperry",
+     "name": "Katy Perry",
+     "plays": 2,
+     "ms": 383000,
+     "rank": 23
+    },
+    {
+     "key": "ladygaga",
+     "name": "Lady Gaga",
+     "plays": 2,
+     "ms": 296000,
+     "rank": 24
+    },
+    {
+     "key": "train",
+     "name": "Train",
+     "plays": 2,
+     "ms": 295000,
+     "rank": 25
+    },
+    {
+     "key": "nf",
+     "name": "NF",
+     "plays": 2,
+     "ms": 271000,
+     "rank": 26
+    },
+    {
+     "key": "fosterthepeople",
+     "name": "Foster The People",
+     "plays": 1,
+     "ms": 246000,
+     "rank": 27
+    },
+    {
+     "key": "kanyewest",
+     "name": "Kanye West",
+     "plays": 1,
+     "ms": 240000,
+     "rank": 28
+    },
+    {
+     "key": "calvinharris",
+     "name": "Calvin Harris",
+     "plays": 1,
+     "ms": 238000,
+     "rank": 29
+    },
+    {
+     "key": "ludovicoeinaudi",
+     "name": "ludovico einaudi",
+     "plays": 2,
+     "ms": 236000,
+     "rank": 30
+    },
+    {
+     "key": "coolio",
+     "name": "Coolio",
+     "plays": 1,
+     "ms": 236000,
+     "rank": 31
+    },
+    {
+     "key": "trashxrl",
+     "name": "TRASHXRL",
+     "plays": 1,
+     "ms": 232000,
+     "rank": 32
+    },
+    {
+     "key": "rjpasin",
+     "name": "RJ Pasin",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 33
+    },
+    {
+     "key": "ptasinski",
+     "name": "ptasinski",
+     "plays": 1,
+     "ms": 230000,
+     "rank": 34
+    },
+    {
+     "key": "jasonderulo",
+     "name": "Jason Derulo",
+     "plays": 1,
+     "ms": 204000,
+     "rank": 35
+    },
+    {
+     "key": "madonna",
+     "name": "Madonna",
+     "plays": 2,
+     "ms": 198000,
+     "rank": 36
+    },
+    {
+     "key": "atlxs",
+     "name": "ATLXS",
+     "plays": 1,
+     "ms": 196000,
+     "rank": 37
+    },
+    {
+     "key": "mxzi",
+     "name": "MXZI",
+     "plays": 1,
+     "ms": 196000,
+     "rank": 38
+    },
+    {
+     "key": "mcjhey",
+     "name": "Mc Jhey",
+     "plays": 1,
+     "ms": 196000,
+     "rank": 39
+    },
+    {
+     "key": "repsaj",
+     "name": "Repsaj",
+     "plays": 1,
+     "ms": 196000,
+     "rank": 40
+    },
+    {
+     "key": "harrystyles",
+     "name": "Harry Styles",
+     "plays": 1,
+     "ms": 189000,
+     "rank": 41
+    },
+    {
+     "key": "owlcity",
+     "name": "Owl City",
+     "plays": 1,
+     "ms": 187000,
+     "rank": 42
+    },
+    {
+     "key": "daftpunk",
+     "name": "Daft Punk",
+     "plays": 1,
+     "ms": 185000,
+     "rank": 43
+    },
+    {
+     "key": "capitalcities",
+     "name": "Capital Cities",
+     "plays": 1,
+     "ms": 172000,
+     "rank": 44
+    },
+    {
+     "key": "moondeity",
+     "name": "MoonDeity",
+     "plays": 1,
+     "ms": 165000,
+     "rank": 45
+    },
+    {
+     "key": "phonkkiller",
+     "name": "Phonk Killer",
+     "plays": 1,
+     "ms": 165000,
+     "rank": 46
+    },
+    {
+     "key": "falloutboy",
+     "name": "Fall Out Boy",
+     "plays": 1,
+     "ms": 148000,
+     "rank": 47
+    },
+    {
+     "key": "onedirection",
+     "name": "One Direction",
+     "plays": 1,
+     "ms": 140000,
+     "rank": 48
+    },
+    {
+     "key": "davidguetta",
+     "name": "David Guetta",
+     "plays": 1,
+     "ms": 49000,
+     "rank": 49
+    }
+   ],
+   "hours": [
+    5,
+    11,
+    6,
+    0,
+    0,
+    0,
+    0,
+    0,
+    14,
+    5,
+    0,
+    0,
+    15,
+    6,
+    0,
+    0,
+    0,
+    14,
+    6,
+    0,
+    0,
+    5,
+    59,
+    7
+   ],
+   "weekdays": [
+    5,
+    3,
+    27,
+    33,
+    33,
+    26,
+    26
+   ],
+   "firstListen": {
+    "k": "yofPjYpw3W0",
+    "t": 1796189400000
+   },
+   "sound": {
+    "speedX1000": 963,
+    "pitchCents": -45,
+    "bassX10": 7,
+    "reverbPct": 13,
+    "persona": "Mixed",
+    "effectsPct": 63
+   },
+   "fx": {
+    "neverNormal": [
+     "1G4isv_Fylg"
+    ],
+    "neverChanged": [],
+    "favourite": {
+     "s": 800,
+     "p": -300,
+     "b": 0,
+     "r": 40,
+     "ms": 6772000
+    }
+   },
+   "slowedDownloads": 9,
+   "months": null,
+   "eligibility": {
+    "rewind": true,
+    "topSong": true,
+    "topArtists": true,
+    "clock": true,
+    "sound": true,
+    "effects": true,
+    "months": 0,
+    "progress": {
+     "minutes": 476,
+     "plays": 153,
+     "days": 15
+    }
+   }
+  }
+ }
+}

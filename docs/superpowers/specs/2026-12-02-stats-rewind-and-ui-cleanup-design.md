@@ -250,6 +250,16 @@ events:
 | Repeat-one wrap | close with `done`, open a new listen |
 | App terminates / goes to background while paused | checkpoint |
 
+**v2 (built) details:** `stop()` closes with a pending `done` when there is
+one (the last song of the queue played out is a play, not a stop).
+`setDur(ms)` fills `dur` when the length is unknown at the start (desktop
+learns it from metadata after `play()`). `ctx`: `queue` for queue-driven
+starts and takeovers, `pl` while iOS is in playlist mode, else `single`.
+Core: `desktop/src/playLog.ts` and `musicApp/PlayLog.swift`, both pinned by
+the 10 scripts in `musicAppTests/Fixtures/playlog-scripts.json` (expected
+ops in `playlog-expected.json`). Glue: `desktop/src/playHistory.ts`,
+`musicApp/PlayHistory.swift`.
+
 Hooks (iOS `AudioPlayerManager`): `next(reason:)` with `.done` from the six
 completion-handler call sites and `.next` elsewhere; `previous()`; `play(_:)`;
 `pause()`; `resume()`; `stop()`; the `didSet` of `playbackSpeed`, `pitchShift`,
@@ -269,8 +279,10 @@ ignore the field, and the reader's fallback merge (2.6) covers them.
 ### 2.5 Journal and upload
 
 - Journal: `plays.jsonl` (iOS: Application Support; desktop: `userData`). Lines:
-  `{"op":"open",seg}`, `{"op":"cp",seg}` every 10 s of playing and on
-  background, `{"op":"close",seg}`, `{"op":"sent",id}`.
+  `{"op":"cp",seg}` every 10 s of playing, on pause and on background,
+  `{"op":"close",seg}`, `{"op":"sent",id}`. **v2 (built):** no `open` line: a
+  crash before the first checkpoint loses under 10 s, and a segment under 1 s
+  is never logged anyway.
 - Launch: replay the journal. An `open` or `cp` with no `close` becomes a
   segment closed with `end: "crash"` using its last snapshot. Every closed
   segment without `sent` is queued.
@@ -284,8 +296,13 @@ ignore the field, and the reader's fallback merge (2.6) covers them.
 - Doc size: ~250 B per segment; at 700 KB the writer moves to `{YYYY-MM}-2`
   (then `-3`…). It learns the current suffix by reading the doc's byte estimate
   kept in field `n` (segment count, incremented with `FieldValue.increment`).
-- Tombstones: deleting segment `id` writes `{ "e.<id>": delete, "x.<id>": true }`.
-  Upload skips any id present in `x`.
+- Tombstones: "Remove a play" (Song Stats) writes, for each segment of the
+  listen, `{ "e.<id>": delete, "x.<id>": true }`. Readers ignore any `e` id
+  present in `x` (a segment is uploaded once, after which no device writes it
+  again, so uploaders need not read `x`).
+- **v2 (built):** "Delete history" writes `historyClearedAt` (ServerClock ms)
+  to `meta/settings`; every uploader drops queued segments with `t` before it,
+  so a device that was offline during the delete cannot bring history back.
 - Index exemption: `firestore.indexes.json` with `fieldOverrides` for `e` and
   `x` on collection group `plays` (indexes off). Deploy with the Firebase CLI
   (the user's step; documented in the PR).

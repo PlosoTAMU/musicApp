@@ -1,0 +1,184 @@
+// Listening history — desktop glue around the pure PlayLogger (playLog.ts):
+// the journal file (userData/plays.jsonl), Firestore upload to
+// users/{uid}/plays/{YYYY-MM}, and the history settings in
+// users/{uid}/meta/settings. Twin of musicApp/PlayHistory.swift. Spec §2.5.
+import * as fs from "fs";
+import * as path from "path";
+import { Firestore, doc, getDoc, updateDoc, setDoc, onSnapshot, increment, Unsubscribe } from "firebase/firestore";
+import { PlayLogger, JournalOp, Segment, PlayCtx, FxSetting, replayJournal, segId, monthKey,
+  playsDocId, PLAYS_PER_DOC } from "./playLog";
+import { DEVICE_ID } from "./protocol";
+import { serverClock } from "./serverClock";
+
+const SETTINGS_KEY = "pulsor.history.settings.v1";
+const COMPACT_BYTES = 1_000_000;
+
+export interface HistorySettings { history: boolean; fxLog: boolean; recapTz: string | null; clearedAt: number }
+
+/** Song key: YouTube id, else "u:" + library id (spec §2.2). */
+export const songKey = (t: { id: string; yt?: string }) => t.yt ? t.yt : `u:${t.id.toLowerCase()}`;
+
+export class PlayHistory {
+  readonly logger: PlayLogger;
+  settings: HistorySettings;
+  private file: string | null = null;
+  private early: string[] = [];          // ops written before the path is known
+  private bytes = 0;
+  private queue: Segment[] = [];
+  private uploading = false;
+  private uid = "";
+  private parts = new Map<string, { part: number; n: number }>();   // month → doc with room
+  private unsub?: Unsubscribe;
+
+  constructor(private db: Firestore, userDataDir: Promise<string>) {
+    this.settings = { history: true, fxLog: true, recapTz: null, clearedAt: 0,
+      ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
+    this.logger = new PlayLogger({
+      dev: "desktop", did: DEVICE_ID.slice(0, 8),
+      now: () => performance.now(),
+      utc: () => ({ t: serverClock.nowMs, tq: serverClock.isSynced ? 1 : 0 }),
+      zone: t => ({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    z: -new Date(t).getTimezoneOffset() }),
+      newId: () => crypto.randomUUID(),
+      enabled: () => this.settings.history,
+      fxLog: () => this.settings.fxLog,
+      write: op => this.write(op),
+    });
+    setInterval(() => this.logger.tick(), 1000);
+    addEventListener("beforeunload", () => this.logger.checkpoint());
+    void userDataDir.then(dir => this.openJournal(path.join(dir, "plays.jsonl")))
+      .catch(e => console.log("[history] no journal:", e));
+  }
+
+  /** Replay the journal (crash recovery), compact it, queue unsent segments. */
+  private openJournal(file: string) {
+    let lines: string[] = [];
+    try { lines = fs.readFileSync(file, "utf8").split("\n"); } catch { /* first run */ }
+    const r = replayJournal([...lines, ...this.early]);
+    this.early = [];
+    const text = r.lines.length ? r.lines.join("\n") + "\n" : "";
+    fs.writeFileSync(file, text);
+    this.file = file;
+    this.bytes = Buffer.byteLength(text);
+    this.queue.push(...r.pending);
+    void this.pump();
+  }
+
+  private append(line: string) {
+    if (!this.file) { this.early.push(line); return; }
+    fs.appendFileSync(this.file, line + "\n");
+    this.bytes += Buffer.byteLength(line) + 1;
+    if (this.bytes > COMPACT_BYTES) this.compact();
+  }
+
+  private compact() {
+    if (!this.file) return;
+    const r = replayJournal(fs.readFileSync(this.file, "utf8").split("\n"));
+    // The open segment's checkpoint becomes a "crash" close line here; its
+    // real close, appended later, replaces it on the next replay.
+    const text = r.lines.join("\n") + (r.lines.length ? "\n" : "");
+    fs.writeFileSync(this.file, text);
+    this.bytes = Buffer.byteLength(text);
+  }
+
+  private write(op: JournalOp) {
+    this.append(JSON.stringify(op));
+    if (op.op === "close") { this.queue.push(op.seg); void this.pump(); }
+  }
+
+  /** Signed in: start uploading and follow the history settings. */
+  attach(uid: string) {
+    this.unsub?.();
+    this.uid = uid;
+    this.parts.clear();
+    this.unsub = onSnapshot(doc(this.db, "users", uid, "meta", "settings"), snap => {
+      const d = snap.data() ?? {};
+      this.settings = {
+        history: d.history !== false,
+        fxLog: d.fxLog !== false,
+        recapTz: typeof d.recapTz === "string" ? d.recapTz : null,
+        clearedAt: typeof d.historyClearedAt === "number" ? d.historyClearedAt : 0,
+      };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+      if (!this.settings.history) this.logger.stop("stop");
+      void this.pump();
+    }, () => {});
+    void this.pump();
+  }
+
+  detach() { this.unsub?.(); this.unsub = undefined; this.uid = ""; }
+
+  /** Upload queued segments one at a time; stops on the first failure and
+   *  retries at the next close or attach. Same key twice = same value. */
+  private async pump() {
+    if (this.uploading || !this.uid) return;
+    this.uploading = true;
+    try {
+      while (this.queue.length && this.uid) {
+        const seg = this.queue[0];
+        // Written before "Delete history" on another device: drop it.
+        if (seg.t >= this.settings.clearedAt) await this.upload(seg);
+        this.queue.shift();
+        this.append(JSON.stringify({ op: "sent", id: segId(seg) }));
+      }
+    } catch (e) {
+      console.log("[history] upload paused:", e);
+    } finally { this.uploading = false; }
+  }
+
+  private async upload(seg: Segment) {
+    const month = monthKey(seg.t);
+    let at = this.parts.get(month);
+    if (!at) {
+      at = { part: 0, n: 0 };
+      for (;;) {   // first doc of the month with room (its `n` counts segments)
+        const snap = await getDoc(doc(this.db, "users", this.uid, "plays", playsDocId(month, at.part)));
+        at.n = snap.exists() ? Number(snap.data().n ?? 0) : 0;
+        if (at.n < PLAYS_PER_DOC) break;
+        at.part++;
+      }
+    }
+    const part = at.part;
+    const id = segId(seg);
+    const ref = doc(this.db, "users", this.uid, "plays", playsDocId(month, part));
+    try {
+      await updateDoc(ref, { [`e.${id}`]: seg, n: increment(1) });
+    } catch (e) {
+      if ((e as { code?: string }).code !== "not-found") throw e;
+      await setDoc(ref, { e: { [id]: seg }, n: increment(1) }, { merge: true });
+    }
+    at.n++;
+    if (at.n >= PLAYS_PER_DOC) at = { part: at.part + 1, n: 0 };
+    this.parts.set(month, at);
+  }
+
+  /** Closed segments not uploaded yet (Stats shows them right away). */
+  pendingSegments(): Segment[] { return [...this.queue]; }
+
+  /** "Delete history": forget the local journal and anything unsent. */
+  clearLocal() {
+    this.logger.stop();
+    this.queue = [];
+    if (this.file) { fs.writeFileSync(this.file, ""); this.bytes = 0; }
+  }
+
+  /** Signed-in uid ("" when not connected). */
+  get account(): string { return this.uid; }
+
+  // ── Player events (engine.ts / ui.ts) ───────────────────────────────────
+  private adopt: string | null = null;
+  private ctx: PlayCtx = "single";
+
+  /** The next start continues this listen id (takeover of the same track). */
+  adoptNext(lid: string | null | undefined) { this.adopt = lid ?? null; }
+  setCtx(ctx: PlayCtx) { this.ctx = ctx; }
+
+  trackStarted(t: { id: string; yt?: string }, durMs: number, playing: boolean) {
+    const adopt = this.adopt;
+    this.adopt = null;
+    this.logger.start({ k: songKey(t), dur: Math.round(durMs), ctx: this.ctx }, { adoptLid: adopt, playing });
+    this.ctx = "single";
+  }
+
+  setFx(f: FxSetting | null) { this.logger.setFx(f); }
+}

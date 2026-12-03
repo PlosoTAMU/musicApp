@@ -7,6 +7,8 @@ import Combine
 struct ContentView: View {
     @StateObject private var audioPlayer: AudioPlayerManager
     @StateObject private var downloadManager: DownloadManager
+    @StateObject private var statsStore: StatsStore
+    @State private var tab = 0
     @StateObject private var playlistManager = PlaylistManager()
     @StateObject private var syncManager: SyncSessionManager
     // A paused owner going to the background hands its seat back before iOS
@@ -34,6 +36,7 @@ struct ContentView: View {
         let downloads = DownloadManager()
         _audioPlayer = StateObject(wrappedValue: player)
         _downloadManager = StateObject(wrappedValue: downloads)
+        _statsStore = StateObject(wrappedValue: StatsStore(downloads: downloads))
         _syncManager = StateObject(wrappedValue: SyncSessionManager(
             player: player,
             library: {
@@ -52,7 +55,7 @@ struct ContentView: View {
         PerformanceMonitor.shared.recordViewUpdate("ContentView")
         
         return ZStack(alignment: .bottom) {
-            TabView {
+            TabView(selection: $tab) {
                 DownloadsView(
                     downloadManager: downloadManager,
                     playlistManager: playlistManager,
@@ -64,6 +67,7 @@ struct ContentView: View {
                 .tabItem {
                     Label("Downloads", systemImage: "arrow.down.circle")
                 }
+                .tag(0)
 
                 PlaylistsView(
                     playlistManager: playlistManager,
@@ -74,6 +78,7 @@ struct ContentView: View {
                 .tabItem {
                     Label("Playlists", systemImage: "music.note.list")
                 }
+                .tag(1)
 
                 QueueView(
                     audioPlayer: audioPlayer,
@@ -83,6 +88,13 @@ struct ContentView: View {
                 .tabItem {
                     Label("Queue", systemImage: "list.number")
                 }
+                .tag(2)
+
+                StatsTabView(store: statsStore, playlistManager: playlistManager)
+                    .tabItem {
+                        Label("Stats", systemImage: "chart.bar")
+                    }
+                    .tag(3)
             }
             .onAppear {
                 #if DEBUG
@@ -232,11 +244,14 @@ struct ContentView: View {
             }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .background { syncManager.appDidEnterBackground() }
+            if phase == .background {
+                syncManager.appDidEnterBackground()
+                PlayHistory.shared.logger.checkpoint()
+            }
         }
         #if DEBUG
         .modifier(DebugScreens(audioPlayer: audioPlayer, downloadManager: downloadManager,
-                               showNowPlaying: $showNowPlaying))
+                               showNowPlaying: $showNowPlaying, statsStore: statsStore, tab: $tab))
         #endif
         // Library changed (download finished, rename, delete) → refresh Siri's
         // song vocabulary. Launch-only registration meant a song downloaded

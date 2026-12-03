@@ -259,6 +259,9 @@ struct PlaybackState: Equatable {
     // remote's loop button shows the owner's real state instead of its own dead
     // local flag. Docs written before this field simply read false.
     var loop: Bool
+    /// Listening-history listen id of the playing track (spec §2.4); a
+    /// device taking over the same track continues this listen. Optional.
+    var lid: String? = nil
 
     static let empty = PlaybackState(track: nil, isPlaying: false, positionMs: 0,
                                      anchorMs: 0, rateX1000: 1000, durationMs: 0, rev: 0)
@@ -295,14 +298,15 @@ struct PlaybackState: Equatable {
                                 "anchor": anchorMs, "rate": rateX1000,
                                 "dur": durationMs, "rev": rev, "loop": loop]
         if let track { d["track"] = track.dict }
+        if let lid { d["lid"] = lid }
         return d
     }
 
     init(track: TrackRef?, isPlaying: Bool, positionMs: Int, anchorMs: Int,
-         rateX1000: Int, durationMs: Int, rev: Int, loop: Bool = false) {
+         rateX1000: Int, durationMs: Int, rev: Int, loop: Bool = false, lid: String? = nil) {
         self.track = track; self.isPlaying = isPlaying; self.positionMs = positionMs
         self.anchorMs = anchorMs; self.rateX1000 = rateX1000
-        self.durationMs = durationMs; self.rev = rev; self.loop = loop
+        self.durationMs = durationMs; self.rev = rev; self.loop = loop; self.lid = lid
     }
 
     init?(dict: [String: Any]?) {
@@ -315,7 +319,7 @@ struct PlaybackState: Equatable {
         self.init(track: (d["track"] as? [String: Any]).flatMap(TrackRef.init(dict:)),
                   isPlaying: playing, positionMs: pos, anchorMs: anchor,
                   rateX1000: rate, durationMs: wireInt(d["dur"]) ?? 0, rev: rev,
-                  loop: d["loop"] as? Bool ?? false)
+                  loop: d["loop"] as? Bool ?? false, lid: d["lid"] as? String)
     }
 }
 

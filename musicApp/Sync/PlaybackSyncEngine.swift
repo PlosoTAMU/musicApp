@@ -189,6 +189,7 @@ final class PlaybackSyncEngine: ObservableObject {
     private func wireCoordinator() {
         coordinator.onDeposed = { [weak self] in
             // Another device took over. Audio must transfer, not double-play.
+            PlayHistory.shared.logger.stop(.handoff)
             self?.player.pause()
             self?.commands.stopListening()
         }
@@ -605,7 +606,8 @@ final class PlaybackSyncEngine: ObservableObject {
             rateX1000: Int(player.effectivePlaybackSpeed * 1000),
             durationMs: Int(player.duration * 1000),
             rev: 0,  // assigned inside the fenced transaction
-            loop: player.isLoopEnabled
+            loop: player.isLoopEnabled,
+            lid: PlayHistory.shared.logger.lid
         )
     }
 
@@ -743,6 +745,9 @@ final class PlaybackSyncEngine: ObservableObject {
             let resolvedQueue = pre.queue.compactMap(resolver.resolve)
             lastAppliedQueueIDs = resolvedQueue.map(\.id)
             player.queue = resolvedQueue
+            // Same listen continues here (spec §2.4): adopt the owner's lid.
+            PlayHistory.shared.adoptNext(pb.lid)
+            PlayHistory.shared.ctx = .queue
             // Audio starts exactly at the old owner's extrapolated position;
             // paused handovers arm resume() without scheduling audio.
             player.play(track, at: Double(posMs) / 1000.0,

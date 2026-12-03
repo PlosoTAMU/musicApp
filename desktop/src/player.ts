@@ -107,6 +107,11 @@ export class LocalPlayer {
   /** Fires whenever play() starts a track — ui.ts restores per-track fx here
    *  (twin of iOS applyTrackSettings being called from play(_:)). */
   onTrack?: (t: LocalTrack) => void;
+  /** Listening history (engine → PlayHistory): a track began, audio started
+   *  or paused, playback stopped. */
+  onStart?: (t: LocalTrack, startPaused: boolean) => void;
+  onPlayState?: (playing: boolean) => void;
+  onStop?: () => void;
 
   // Crop window (metadata — the file is untouched). All public positions are
   // crop-relative: 0 == cropStart, durMs == cropEnd - cropStart. This matches
@@ -132,8 +137,8 @@ export class LocalPlayer {
     // assigning src already triggers an implicit load().
     this.el.preload = "auto";
     this.el.addEventListener("ended", () => this.onEnded?.());
-    this.el.addEventListener("play", () => this.onChange?.());
-    this.el.addEventListener("pause", () => this.onChange?.());
+    this.el.addEventListener("play", () => { this.onPlayState?.(true); this.onChange?.(); });
+    this.el.addEventListener("pause", () => { this.onPlayState?.(false); this.onChange?.(); });
     this.el.addEventListener("durationchange", () => { this.onChange?.(); this.onDuration?.(); });
     this.el.addEventListener("timeupdate", () => {
       if (this.cropEndMs !== undefined && this.current && !this.endFired
@@ -162,6 +167,7 @@ export class LocalPlayer {
   play(t: LocalTrack, atMs = 0, startPaused = false) {
     this.current = t;
     this.onTrack?.(t);
+    this.onStart?.(t, startPaused);
     this.endFired = false;
     this.lastPausedAt = null;   // fresh track — no stale pause timer
     this.el.src = pathToFileURL(t.path).href;  // implicit load()
@@ -203,5 +209,8 @@ export class LocalPlayer {
     this.lastPausedAt = null;   // a deliberate seek is where the user wants to resume
     this.onChange?.();
   }
-  stop() { this.el.pause(); this.el.removeAttribute("src"); this.current = undefined; this.onChange?.(); }
+  stop() {
+    this.onStop?.();
+    this.el.pause(); this.el.removeAttribute("src"); this.current = undefined; this.onChange?.();
+  }
 }

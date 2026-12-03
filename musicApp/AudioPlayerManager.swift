@@ -19,7 +19,10 @@ class VisualizerState: ObservableObject {
 
 class AudioPlayerManager: NSObject, ObservableObject {
     @Published var isPlaying = false {
-        didSet { PerformanceMonitor.shared.recordStateChange("audioPlayer.isPlaying") }
+        didSet {
+            PerformanceMonitor.shared.recordStateChange("audioPlayer.isPlaying")
+            if isPlaying != oldValue { PlayHistory.shared.logger.setPlaying(isPlaying) }
+        }
     }
     @Published var currentTrack: Track? {
         didSet { PerformanceMonitor.shared.recordStateChange("audioPlayer.currentTrack") }
@@ -36,29 +39,35 @@ class AudioPlayerManager: NSObject, ObservableObject {
     @Published var currentTime: Double = 0 {
         didSet { PerformanceMonitor.shared.recordStateChange("audioPlayer.currentTime") }
     }
-    @Published var duration: Double = 0
+    @Published var duration: Double = 0 {
+        didSet { if duration > 0 { PlayHistory.shared.logger.setDur(Int(duration * 1000)) } }
+    }
     @Published var reverbAmount: Double = 0 {
         didSet { 
             applyReverb()
             saveCurrentTrackSettings() // ✅ SAVE when changed
+            logFx()
         }
     }
     @Published var playbackSpeed: Double = 1.0 {
         didSet { 
             applyPlaybackSpeed()
             saveCurrentTrackSettings() // ✅ SAVE when changed
+            logFx()
         }
     }
     @Published var pitchShift: Double = 0 {
         didSet {
             applyPitch()
             saveCurrentTrackSettings()
+            logFx()
         }
     }
     @Published var bassBoost: Double = 0 {
         didSet {
             applyBassBoost()
             saveCurrentTrackSettings()
+            logFx()
         }
     }
     
@@ -70,7 +79,14 @@ class AudioPlayerManager: NSObject, ObservableObject {
             applyPitch()
             applyPlaybackSpeed()
             saveCurrentTrackSettings()
+            logFx()
         }
+    }
+
+    /// Listening history records the sound in force (spec §2.2 `fx`).
+    private func logFx() {
+        PlayHistory.shared.logger.setFx(PlayLog.fx(speed: playbackSpeed, pitch: pitchShift, bass: bassBoost,
+                                                   reverb: reverbAmount, bypass: effectsBypass))
     }
     
     /// Timestamp of when the current track was last paused (for auto-restart logic)
@@ -705,6 +721,10 @@ class AudioPlayerManager: NSObject, ObservableObject {
         // handover path (offset/paused — only the sync engine calls it, and
         // only once ownership is already ours) never routes.
         if startOffset == 0, !startPaused, playRouter?(track) == true { return }
+        // Listening history: a track begins on THIS device (spec §2.3).
+        if isPlaylistMode, PlayHistory.shared.ctx == .single { PlayHistory.shared.ctx = .pl }
+        PlayHistory.shared.trackStarted(track, songKey: PlayHistory.songKey(
+            videoID: TrackRef.ytIDProvider?(track), id: track.id), durMs: 0, playing: !startPaused)
         PerformanceMonitor.shared.start("AudioPlayer_Play") // ✅ ADDED
         defer { PerformanceMonitor.shared.end("AudioPlayer_Play") } // ✅ ADDED
         currentPlaybackSessionID = UUID()
@@ -832,7 +852,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                            self.isPlaying &&
                            !self.hasTriggeredNext {
                             self.hasTriggeredNext = true
-                            self.next()
+                            self.next(reason: .done)
                         }
                     }
                 }
@@ -1008,7 +1028,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                            self.isPlaying &&
                            !self.hasTriggeredNext {
                             self.hasTriggeredNext = true
-                            self.next()
+                            self.next(reason: .done)
                         }
                     }
                 }
@@ -1021,7 +1041,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
             } else {
                 // At or past the end — skip to next track
                 DispatchQueue.main.async {
-                    self.next()
+                    self.next(reason: .done)
                 }
                 return
             }
@@ -1087,6 +1107,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
     
     func stop() {
         currentPlaybackSessionID = UUID()
+        PlayHistory.shared.logger.stop()
 
         removeVisualizationTap()
         
@@ -1181,7 +1202,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                                self.isPlaying &&
                                !self.hasTriggeredNext {
                                 self.hasTriggeredNext = true
-                                self.next()
+                                self.next(reason: .done)
                             }
                         }
                     }
@@ -1191,7 +1212,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                     }
                 } else {
                     DispatchQueue.main.async {
-                        self.next()
+                        self.next(reason: .done)
                     }
                     return
                 }
@@ -1387,7 +1408,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                        self.isPlaying &&
                        !self.hasTriggeredNext {
                         self.hasTriggeredNext = true
-                        self.next()
+                        self.next(reason: .done)
                     }
                 }
             }
@@ -1576,6 +1597,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                 
                 // Play the previous track
                 let previousTrack = previousQueue.removeLast()
+                PlayHistory.shared.logger.willChange(.prev)
                 // If the previous track is a playlist track, update index
                 if let prevIdx = currentPlaylist.firstIndex(where: { $0.id == previousTrack.id }) {
                     currentIndex = prevIdx
@@ -1591,6 +1613,7 @@ class AudioPlayerManager: NSObject, ObservableObject {
                     onQueueIntent?(.injectFront([current], removing: [current.id]))
                 }
                 let previousTrack = previousQueue.removeLast()
+                PlayHistory.shared.logger.willChange(.prev)
                 play(previousTrack)
             } else {
                 seek(to: 0)
@@ -1598,8 +1621,11 @@ class AudioPlayerManager: NSObject, ObservableObject {
         }
     }
     
-    func next() {
+    /// `reason`: `.done` from the end-of-track completion handlers, `.next`
+    /// for every user skip (button, lock screen, Siri, sync command).
+    func next(reason: EndReason = .next) {
         if isLoopEnabled {
+            PlayHistory.shared.logger.loopWrap()
             // Restart the current track rather than consuming the queue. Resume
             // too: pressing "next" is an explicit ask for the music to keep
             // going, and seeking a PAUSED player just left it paused at 0:00
@@ -1616,8 +1642,10 @@ class AudioPlayerManager: NSObject, ObservableObject {
         
         // ✅ FIXED: Always check queue first, even in playlist mode
         // This lets queued songs play between playlist tracks
+        PlayHistory.shared.logger.willChange(reason)
         if !queue.isEmpty {
             let nextTrack = queue.removeFirst()
+            PlayHistory.shared.ctx = .queue
             play(nextTrack)
             return
         }

@@ -7,6 +7,9 @@ set -uo pipefail
 APP="$1"; UDID="$2"; OUT="$3"
 BUNDLE=com.ploso.musicApp
 mkdir -p "$OUT"
+# The unit-test step runs on clones and can leave this device shut down.
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b || { echo "::error::simulator did not boot"; exit 1; }
 xcrun simctl install "$UDID" "$APP"
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 python3 - <<'PY'
@@ -16,6 +19,8 @@ w.writeframes(b"\0" * 44100 * 4 * 3); w.close()
 PY
 afconvert -f m4af -d aac /tmp/silence.wav /tmp/silence.m4a
 python3 ci/seed_ios.py "$DATA" /tmp/silence.m4a
+# Stats screens read this play history (DebugScreens, DEBUG builds only).
+cp musicAppTests/Fixtures/plays-sample.json "$DATA/Documents/plays-sample.json"
 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
 xcrun simctl ui "$UDID" appearance dark
 # Warm launch: runs the song-title backfill against live LRCLIB.
@@ -31,3 +36,8 @@ grep -v '^\s*#' ci/screens.txt | while read -r name args; do
   echo "shot $name"
 done
 xcrun simctl spawn "$UDID" log show --last 15m --predicate 'process == "Pulsor"' --style compact > "$OUT/app-log.txt" 2>/dev/null || true
+# An empty or missing screenshot means the run is not reviewable: fail.
+bad=0
+grep -v '^\s*#' ci/screens.txt | while read -r name _; do [ -z "$name" ] || [ -s "$OUT/$name.png" ] || { echo "::error::no screenshot for $name"; exit 1; }; done || bad=1
+exit $bad
+

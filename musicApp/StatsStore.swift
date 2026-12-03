@@ -1,0 +1,219 @@
+import Foundation
+import FirebaseFirestore
+
+/// Data for the Stats tab: loads plays docs (plus this phone's unsent
+/// segments), runs StatsEngine for the selected month, and resolves song keys
+/// to library records. Spec §4.1. In DEBUG screenshots it can read the plays
+/// sample file instead of Firestore (DebugScreens).
+@MainActor
+final class StatsStore: ObservableObject {
+    @Published var year: Int
+    @Published var month: Int
+    @Published private(set) var stats: PeriodStats?
+    @Published private(set) var listens: [Listen] = []
+    @Published private(set) var loading = false
+    /// DEBUG screenshots: a screen action StatsTabView performs (DebugScreens).
+    @Published var debugAction: String?
+
+    let downloads: DownloadManager
+    /// DEBUG sample: plays docs, song info and a fixed "now".
+    var sampleDocs: [[String: Any]]?
+    var sampleSongs: [String: SongInfo]?
+    var sampleZone: String?
+    var fixedNowMs: Int?
+
+    private var docCache: [String: [(id: String, data: [String: Any])]] = [:]
+    private var docOfSegment: [String: String] = [:]
+
+    init(downloads: DownloadManager) {
+        self.downloads = downloads
+        let now = StatsEngine.localParts(ServerClock.shared.nowMs, TimeZone.current.identifier)
+        year = now.y
+        month = now.m
+    }
+
+    var nowMs: Int { fixedNowMs ?? ServerClock.shared.nowMs }
+    var zone: String { sampleZone ?? PlayHistory.shared.settings.recapTz ?? TimeZone.current.identifier }
+    var period: StatsPeriod { StatsEngine.monthPeriod(year, month, zone) }
+    var isCurrentMonth: Bool { nowMs < period.end }
+    var monthName: String { DateFormatter().monthSymbols[month - 1] }
+    var previousMonthName: String { DateFormatter().monthSymbols[(month + 10) % 12] }
+
+    func step(_ d: Int) {
+        var m = month + d, y = year
+        if m < 1 { m = 12; y -= 1 }
+        if m > 12 { m = 1; y += 1 }
+        year = y; month = m
+        Task { await load() }
+    }
+
+    // MARK: Songs
+
+    func songs() -> [String: SongInfo] {
+        if let sampleSongs { return sampleSongs }
+        var out: [String: SongInfo] = [:]
+        for d in downloads.downloads where !d.pendingDeletion {
+            let k = PlayHistory.songKey(videoID: d.videoID, id: d.id)
+            let m = d.songMeta
+            let artists = (m?.isShown ?? false) ? m!.artists : []
+            out[k] = SongInfo(title: d.displayTitle, artists: artists, version: m?.version)
+        }
+        return out
+    }
+
+    func download(for k: String) -> Download? {
+        downloads.downloads.first { PlayHistory.songKey(videoID: $0.videoID, id: $0.id) == k }
+    }
+
+    struct ShownSong { var title: String; var artist: String; var art: String?; var score: Int }
+
+    func display(_ k: String) -> ShownSong {
+        let d = download(for: k)
+        if let info = sampleSongs?[k] {
+            return ShownSong(title: info.title, artist: info.artists.joined(separator: ", "),
+                               art: d?.artworkPath, score: d?.songMeta?.score ?? 90)
+        }
+        guard let d else { return ShownSong(title: "Removed song", artist: "", art: nil, score: 100) }
+        return ShownSong(title: d.displayTitle, artist: d.displayArtist ?? "", art: d.artworkPath,
+                           score: d.songMeta?.score ?? 0)
+    }
+
+    // MARK: Loading
+
+    private func monthDocs(_ month: String) async -> [(id: String, data: [String: Any])] {
+        if let sampleDocs {
+            return sampleDocs.compactMap { d -> (id: String, data: [String: Any])? in
+                guard let id = d["id"] as? String, id.hasPrefix(month) else { return nil }
+                return (id, d)
+            }
+        }
+        if let hit = docCache[month] { return hit }
+        let uid = PlayHistory.shared.account
+        guard !uid.isEmpty else { return [] }
+        let col = Firestore.firestore().collection("users").document(uid).collection("plays")
+        var out: [(id: String, data: [String: Any])] = []
+        for part in 0..<20 {
+            let id = PlayLog.docId(month: month, part: part)
+            guard let snap = try? await col.document(id).getDocument(), snap.exists, let data = snap.data() else { break }
+            out.append((id, data))
+        }
+        docCache[month] = out
+        return out
+    }
+
+    /// Listens covering `p` and the period before it.
+    func listens(for p: StatsPeriod) async -> [Listen] {
+        let months = Array(Set(StatsEngine.monthsToLoad(StatsEngine.previousPeriod(p)) + StatsEngine.monthsToLoad(p))).sorted()
+        var docs: [(id: String, data: [String: Any])] = []
+        for m in months { docs += await monthDocs(m) }
+        for d in docs { for id in (d.data["e"] as? [String: Any] ?? [:]).keys { docOfSegment[id] = d.id } }
+        let segs = StatsEngine.segments(fromDocs: docs.map { $0.data }) + PlayHistory.shared.pendingSegments()
+        var ls = StatsEngine.mergeListens(segs)
+        if sampleDocs != nil, let now = fixedNowMs { ls = ls.filter { $0.t < now } }
+        return ls
+    }
+
+    func compute(_ p: StatsPeriod) async -> PeriodStats {
+        StatsEngine.compute(listens: await listens(for: p), period: p, songs: songs(),
+                            fxLog: PlayHistory.shared.settings.fxLog)
+    }
+
+    /// The year Rewind shows from Dec 1 to Jan 7 (spec §4.1 item 2).
+    @Published private(set) var yearStats: PeriodStats?
+    var rewindYear: Int? {
+        let p = StatsEngine.localParts(nowMs, zone)
+        if p.m == 12 { return p.y }
+        if p.m == 1 && p.d <= 7 { return p.y - 1 }
+        return nil
+    }
+
+    func load(force: Bool = false) async {
+        if force { docCache = [:] }
+        loading = true
+        defer { loading = false }
+        let p = period
+        let ls = await listens(for: p)
+        listens = ls
+        stats = StatsEngine.compute(listens: ls, period: p, songs: songs(),
+                                    fxLog: PlayHistory.shared.settings.fxLog)
+        if let y = rewindYear, y == year {
+            yearStats = await compute(StatsEngine.yearPeriod(y, zone))
+        } else {
+            yearStats = nil
+        }
+    }
+
+    /// DEBUG: read a plays sample (ci/gen_plays_sample.py format).
+    func useSample(_ url: URL, nowMs: Int, year: Int, month: Int) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let docs = j["docs"] as? [[String: Any]], let songs = j["songs"] as? [String: [String: Any]] else { return false }
+        sampleDocs = docs
+        sampleSongs = songs.mapValues { SongInfo(title: $0["title"] as? String ?? "", artists: $0["artists"] as? [String] ?? [],
+                                                 version: $0["version"] as? String) }
+        sampleZone = j["zone"] as? String
+        fixedNowMs = nowMs
+        self.year = year; self.month = month
+        return true
+    }
+
+    /// Every play on record (history count and export).
+    func allListens() async -> [Listen] {
+        var docs: [[String: Any]] = sampleDocs ?? []
+        let uid = PlayHistory.shared.account
+        if sampleDocs == nil, !uid.isEmpty,
+           let snap = try? await Firestore.firestore().collection("users").document(uid).collection("plays").getDocuments() {
+            docs = snap.documents.map { $0.data() }
+        }
+        let all = StatsEngine.mergeListens(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
+        guard sampleDocs != nil, let now = fixedNowMs else { return all }
+        return all.filter { $0.t < now }
+    }
+
+    /// Song Stats "Remove a play": tombstone every segment of the listen.
+    func remove(_ listen: Listen) {
+        listens.removeAll { $0.lid == listen.lid && $0.t == listen.t }
+        stats = StatsEngine.compute(listens: listens, period: period, songs: songs(),
+                                    fxLog: PlayHistory.shared.settings.fxLog)
+        let uid = PlayHistory.shared.account
+        guard sampleDocs == nil, !uid.isEmpty else { return }
+        let col = Firestore.firestore().collection("users").document(uid).collection("plays")
+        for id in listen.ids {
+            guard let docId = docOfSegment[id] else { continue }
+            col.document(docId).updateData(["e.\(id)": FieldValue.delete(), "x.\(id)": true])
+        }
+        docCache = [:]
+    }
+
+    /// "Delete history": every plays and recaps doc, the local journal, and
+    /// `historyClearedAt` so other devices drop what they have not sent.
+    func deleteAll() async {
+        PlayHistory.shared.clearLocal()
+        PlayHistory.shared.saveSettings(["historyClearedAt": ServerClock.shared.nowMs])
+        let uid = PlayHistory.shared.account
+        if !uid.isEmpty {
+            let user = Firestore.firestore().collection("users").document(uid)
+            for c in ["plays", "recaps"] {
+                if let snap = try? await user.collection(c).getDocuments() {
+                    for d in snap.documents { try? await d.reference.delete() }
+                }
+            }
+        }
+        docCache = [:]
+        await load()
+    }
+
+    /// Check artists (spec §1.6): top-20 songs, or songs by a top-5 artist,
+    /// whose guess is below 70.
+    func flagged() -> [String] {
+        guard let st = stats else { return [] }
+        let top = Set(st.topArtists.prefix(5).map(\.name))
+        var out: [String] = []
+        for s in st.topSongs.prefix(20) where display(s.k).score < 70 { out.append(s.k) }
+        for s in st.topSongs where !out.contains(s.k) {
+            let d = download(for: s.k)
+            if display(s.k).score < 70, let a = d?.songMeta?.artists, a.contains(where: { top.contains($0) }) { out.append(s.k) }
+        }
+        return out.filter { !$0.hasPrefix("u:") }
+    }
+}

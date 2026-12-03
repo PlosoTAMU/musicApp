@@ -1,0 +1,488 @@
+{
+ "next after 45 s": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "queue",
+    "wall": 45000,
+    "media": 45000,
+    "fx": [],
+    "end": "next"
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L2",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "bbb",
+    "t": 1767225645000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 180000,
+    "ctx": "queue",
+    "wall": 5000,
+    "media": 5000,
+    "fx": [],
+    "end": "stop"
+   }
+  }
+ ],
+ "under 1 s is not logged": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L2",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "bbb",
+    "t": 1767225600900,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "single",
+    "wall": 2100,
+    "media": 2100,
+    "fx": [],
+    "end": "stop"
+   }
+  }
+ ],
+ "short pause stays one listen, checkpoints every 10 s": [
+  {
+   "op": "cp",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 10000,
+    "media": 10000,
+    "fx": []
+   }
+  },
+  {
+   "op": "cp",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 15000,
+    "media": 15000,
+    "fx": []
+   }
+  },
+  {
+   "op": "cp",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 35000,
+    "media": 35000,
+    "fx": []
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 55000,
+    "media": 55000,
+    "fx": [],
+    "end": "done"
+   }
+  }
+ ],
+ "30 min pause starts a new listen": [
+  {
+   "op": "cp",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 20000,
+    "media": 20000,
+    "fx": []
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 20000,
+    "media": 20000,
+    "fx": [],
+    "end": "pause"
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L2",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767227420000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "pl",
+    "wall": 30000,
+    "media": 30000,
+    "fx": [],
+    "end": "stop"
+   }
+  }
+ ],
+ "effects: speed scales media, jitter merges, bypass is default": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "single",
+    "wall": 40000,
+    "media": 36050,
+    "fx": [
+     {
+      "s": 800,
+      "p": -300,
+      "b": 0,
+      "r": 0,
+      "ms": 20000
+     },
+     {
+      "s": 1000,
+      "p": 0,
+      "b": 60,
+      "r": 40,
+      "ms": 10000
+     }
+    ],
+    "end": "stop"
+   }
+  }
+ ],
+ "more than 8 settings compacts": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "single",
+    "wall": 45000,
+    "media": 45000,
+    "fx": [
+     {
+      "s": 1000,
+      "p": 100,
+      "b": 0,
+      "r": 0,
+      "ms": 9000
+     },
+     {
+      "s": 1000,
+      "p": 200,
+      "b": 0,
+      "r": 0,
+      "ms": 8000
+     },
+     {
+      "s": 1000,
+      "p": 300,
+      "b": 0,
+      "r": 0,
+      "ms": 7000
+     },
+     {
+      "s": 1000,
+      "p": 400,
+      "b": 0,
+      "r": 0,
+      "ms": 6000
+     },
+     {
+      "s": 1000,
+      "p": 500,
+      "b": 0,
+      "r": 0,
+      "ms": 5000
+     },
+     {
+      "s": 1000,
+      "p": 600,
+      "b": 0,
+      "r": 0,
+      "ms": 4000
+     },
+     {
+      "s": 1000,
+      "p": 700,
+      "b": 0,
+      "r": 0,
+      "ms": 3000
+     },
+     {
+      "s": 1000,
+      "p": 800,
+      "b": 0,
+      "r": 0,
+      "ms": 3000
+     }
+    ],
+    "end": "stop"
+   }
+  }
+ ],
+ "repeat-one wrap": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 60000,
+    "ctx": "single",
+    "wall": 60000,
+    "media": 60000,
+    "fx": [],
+    "end": "done"
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L2",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225660000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 60000,
+    "ctx": "single",
+    "wall": 30000,
+    "media": 30000,
+    "fx": [],
+    "end": "stop"
+   }
+  }
+ ],
+ "handoff out and back keeps the lid, seq continues": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "REMOTE",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "queue",
+    "wall": 20000,
+    "media": 20000,
+    "fx": [],
+    "end": "handoff"
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "REMOTE",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 1,
+    "k": "aaa",
+    "t": 1767225630000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "queue",
+    "wall": 10000,
+    "media": 10000,
+    "fx": [],
+    "end": "prev"
+   }
+  },
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "zzz",
+    "t": 1767225640000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "queue",
+    "wall": 2000,
+    "media": 2000,
+    "fx": [],
+    "end": "stop"
+   }
+  }
+ ],
+ "history off logs nothing; fxLog off keeps media": [
+  {
+   "op": "close",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "bbb",
+    "t": 1767225620000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "single",
+    "wall": 10000,
+    "media": 15000,
+    "fx": [],
+    "end": "stop"
+   }
+  }
+ ],
+ "starts paused, background checkpoint": [
+  {
+   "op": "cp",
+   "seg": {
+    "v": 1,
+    "lid": "L1",
+    "dev": "desktop",
+    "did": "dev12345",
+    "seq": 0,
+    "k": "aaa",
+    "t": 1767225600000,
+    "tq": 1,
+    "tz": "America/Chicago",
+    "z": -360,
+    "dur": 200000,
+    "ctx": "single",
+    "wall": 3000,
+    "media": 3000,
+    "fx": []
+   }
+  }
+ ]
+}

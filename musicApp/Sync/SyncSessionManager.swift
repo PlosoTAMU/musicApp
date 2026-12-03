@@ -210,6 +210,7 @@ final class SyncSessionManager: ObservableObject {
         replicator?.activate(uid: uid)
         playlistSync?.activate(uid: uid)
         settingsSync?.activate(uid: uid)
+        PlayHistory.shared.attach(uid: uid)
         UserDefaults.standard.set(secret, forKey: Self.secretKey)
         isConnected = true
     }
@@ -328,6 +329,7 @@ final class SyncSessionManager: ObservableObject {
         replicator?.deactivate()
         playlistSync?.deactivate()
         settingsSync?.deactivate()
+        PlayHistory.shared.detach()
         coordinator.detach()
         uid = ""
         isConnected = false

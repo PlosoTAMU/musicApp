@@ -9,10 +9,20 @@ import SwiftUI
 /// Screens: library (nothing to do), mini (play a song, stay on the list),
 /// nowplaying, songinfo, songedit, songinfo-low (a song shown by its video
 /// title). Optional `-PulsorSong <substring>` picks the song by video title.
+///
+/// Stats screens read Documents/plays-sample.json (copied in by
+/// ci/screenshots.sh), with "now" fixed at Dec 3 2026 noon Chicago:
+/// stats, stats-lower, stats-sound, stats-effects, stats-song, stats-history,
+/// stats-check, stats-early (December, 2 days in), stats-empty (September).
+/// `-PulsorMonth YYYY-MM` overrides the month. Rewind: `rewind-<card>`
+/// (intro, minutes, topSong, topArtists, clock, sound, effects, share) for
+/// November, `rewind-year-<card>` for the 2026 Rewind (adds year).
 struct DebugScreens: ViewModifier {
     let audioPlayer: AudioPlayerManager
     let downloadManager: DownloadManager
     @Binding var showNowPlaying: Bool
+    var statsStore: StatsStore? = nil
+    var tab: Binding<Int>? = nil
     @State private var sheet: Sheet?
 
     enum Sheet: Identifiable {
@@ -61,6 +71,34 @@ struct DebugScreens: ViewModifier {
                                cropStartTime: d.cropStartTime, cropEndTime: d.cropEndTime))
     }
 
+    private func runStats(_ screen: String) {
+        guard let store = statsStore else { return }
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("plays-sample.json")
+        var (y, m) = screen == "stats-early" ? (2026, 12) : screen == "stats-empty" ? (2026, 9) : (2026, 11)
+        if let mm = UserDefaults.standard.string(forKey: "PulsorMonth")?.split(separator: "-"), mm.count == 2,
+           let yy = Int(mm[0]), let mo = Int(mm[1]) { (y, m) = (yy, mo) }
+        guard store.useSample(url, nowMs: 1_796_320_800_000, year: y, month: m) else {
+            print("DebugScreens: no plays sample at \(url.path)"); return
+        }
+        tab?.wrappedValue = 3
+        Task {
+            await store.load()
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            switch screen {
+            case "stats-lower": store.debugAction = "scroll:clock"
+            case "stats-sound": store.debugAction = "sound"
+            case "stats-effects": store.debugAction = "effects"
+            case "stats-song": store.debugAction = "song"
+            case "stats-history": store.debugAction = "history"
+            case "stats-check": store.debugAction = "check"
+            case let s where s.hasPrefix("rewind-year-"): store.debugAction = "rewind:\(s.dropFirst(12)):year"
+            case let s where s.hasPrefix("rewind-"): store.debugAction = "rewind:\(s.dropFirst(7))"
+            default: break
+            }
+        }
+    }
+
     private func run(_ screen: String) {
         switch screen {
         case "mini":
@@ -73,6 +111,8 @@ struct DebugScreens: ViewModifier {
             if let d = pick(low: true) { sheet = .info(d) }
         case "songedit":
             if let d = pick(low: false) { sheet = .edit(d) }
+        case let s where s.hasPrefix("stats") || s.hasPrefix("rewind"):
+            runStats(s)
         default:
             print("DebugScreens: unknown screen \(screen)")
         }

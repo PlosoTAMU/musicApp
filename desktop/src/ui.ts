@@ -21,6 +21,9 @@ import { drawEdgeVisualizer, sampleArtColors } from "./visualizer";
 import { AudioGraph } from "./audioGraph";
 import { downloadTrack, resolvePlaylist, downloadPlaylistItem } from "./download";
 import { SongStore, provenanceText, confidenceText } from "./songStore";
+import { PlayHistory } from "./playHistory";
+import { StatsPage } from "./statsPage";
+import { fxFrom } from "./playLog";
 import { PlaylistSync, CloudPlaylist } from "./playlists";
 import { SettingsSync } from "./settingsSync";
 import { extractYtId, parsePlaylistURL, PlaylistLink } from "./urls";
@@ -33,6 +36,8 @@ import { envelopeAt } from "./pulseCurve";
 
 const coord = new SessionCoordinator(db);
 const engine = new SyncEngine(db, coord);
+const playHistory = new PlayHistory(db, ipcRenderer.invoke("user-data-dir"));
+engine.playHistory = playHistory;
 const replicator = new Replicator(db);
 const songStore = new SongStore();
 replicator.onDownloaded = info => songStore.learn(info);
@@ -136,6 +141,7 @@ async function connect(secret: string) {
   const uid = await withTimeout(bootstrapAuth(secret), "Sign-in");
   connectStage = "Opening session…"; renderNow();
   await withTimeout(coord.attach(uid), "Session load");
+  playHistory.attach(uid);
   connectStage = "";
   playlistSync.start(uid);
   settingsSync.start(uid);
@@ -268,6 +274,7 @@ function wire() {
     localStorage.removeItem(SECRET_KEY);
     replicator.stop();
     replicator.forgetShadow();
+    playHistory.detach();
     playlistSync.stop();
     settingsSync.stop();
     musicWatcher?.close(); musicWatcher = null;
@@ -302,6 +309,9 @@ function wire() {
     if (t === "next") engine.next();
     if (t === "prev") engine.prev();
   });
+
+  // Stats page (spec §4.2)
+  $("btn-stats").onclick = () => toggleStats();
 
   // Lyrics
   $("btn-lyrics").onclick = () => {
@@ -638,6 +648,9 @@ function applyFx(publishRate = false) {
   graph.setBassDb(fx.bypass ? 0 : fx.bass);
   graph.setReverbMix(fx.bypass ? 0 : fx.reverb);
   graph.setPitchSemitones(fx.bypass ? 0 : fx.pitch);
+  // Listening history logs the sound in force (reverb stored as %).
+  playHistory.setFx(fxFrom({ speed: fx.speed, pitch: fx.pitch, bass: fx.bass,
+                             reverb: fx.reverb * 100, bypass: fx.bypass }));
   // Remember the audible values for this track — twin of iOS
   // saveCurrentTrackSettings firing on every effect didSet. Remote-applied
   // values count too, but only while the audio is HERE (see onRemote).
@@ -2263,6 +2276,52 @@ if (process.env.PULSOR_SHOT) {
       items.map(x => { const d = songStore.display(x.yt, x.title), m = songStore.get(x.yt);
       return `${x.title} => ${d.title} / ${d.artist || "-"} [${m?.src} ${m?.score}]`; }).join("\n");
   };
+  // Stats stage: the plays sample through the real StatsPage. view =
+  // month:YYYY-MM | song:YYYY-MM | history | check. PULSOR_SHOT=stats.
+  (window as unknown as { __pulsorStatsStage?: (file: string, view: string) => Promise<string> }).__pulsorStatsStage =
+    async (file, view) => {
+      const sample = JSON.parse(fs.readFileSync(file, "utf8"));
+      coord.attachDemo();
+      $("setup").hidden = true; $("main").hidden = false;
+      const page = statsPageFor({ sampleDocs: sample.docs, sampleSongs: sample.songs, zone: sample.zone,
+        now: () => Date.UTC(2026, 11, 3, 18) });
+      const [v0, scroll] = view.split("@");
+      const [kind, ym] = v0.split(":");
+      const [y, m] = (ym ?? "2026-11").split("-").map(Number);
+      page.view.setMonth(y, m);
+      toggleStats(true);
+      await new Promise(r => setTimeout(r, 300));
+      await page.view.render();
+      if (kind === "song") (document.querySelector(".st-song") as HTMLElement)?.click();
+      if (kind === "history") await page.historyDialog();
+      if (kind === "check") page.checkArtists(Object.keys(sample.songs).slice(0, 4));
+      if (scroll) $("stats-page").scrollTop = Number(scroll);
+      await new Promise(r => setTimeout(r, 1200));
+      return $("stats-page").innerText.slice(0, 1500);
+    };
+  // Listening-history probe: real element, real logger, real journal file.
+  // Plays a for ~2.5 s, then b (a "next") for ~1.5 s, then stops; returns
+  // the journal lines. PULSOR_SHOT=history.
+  (window as unknown as { __pulsorHistoryProbe?: (a: string, b: string) => Promise<string> }).__pulsorHistoryProbe =
+    async (a, b) => {
+      const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+      coord.attachDemo();
+      const ta = { id: "HIST-A", name: "Probe A", folder: "", yt: "aaaaaaaaaaa", path: a };
+      const tb = { id: "HIST-B", name: "Probe B", folder: "", path: b };
+      engine.library = [ta, tb];
+      await engine.playLocal(ta);
+      await sleep(2500);
+      fx.speed = 1.5; fx.bypass = false; applyFx();
+      await sleep(1000);
+      engine.queueLocal(tb);
+      (window as any).__pulsorNext?.();
+      await engine.playFromQueue(tb, tb.id);
+      await sleep(1500);
+      engine.player.stop();
+      await sleep(300);
+      const ud: string = await ipcRenderer.invoke("user-data-dir");
+      return require("fs").readFileSync(require("path").join(ud, "plays.jsonl"), "utf8");
+    };
   // Drone probe: real library, real graph, output muted AFTER the analyser.
   // Forces song endings and reports audio-clock stalls (render thread not
   // keeping up → driver loops its buffer = endless tone) and any signal in
@@ -2434,3 +2493,24 @@ function autoConnect() {
 autoConnect();
 
 export type { LocalTrack };
+
+// ── Stats page ──────────────────────────────────────────────────────────────
+let statsPage: StatsPage | null = null;
+function statsPageFor(extra: Partial<ConstructorParameters<typeof StatsPage>[1]> = {}): StatsPage {
+  if (!statsPage) {
+    statsPage = new StatsPage($("stats-page"), {
+      db, history: playHistory, songStore, library: () => engine.library,
+      editSong: yt => { const t = engine.library.find(x => x.yt === yt); if (t) showSongEdit(t); },
+      ...extra,
+    });
+  }
+  return statsPage;
+}
+function toggleStats(force?: boolean) {
+  const content = document.querySelector(".content") as HTMLElement;
+  const on = force ?? !content.classList.contains("stats-mode");
+  content.classList.toggle("stats-mode", on);
+  $("stats-page").hidden = !on;
+  $("btn-stats").textContent = on ? "Library" : "Stats";
+  if (on) statsPageFor().refresh();
+}

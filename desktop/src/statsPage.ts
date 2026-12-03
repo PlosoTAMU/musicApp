@@ -1,0 +1,203 @@
+// Desktop Stats glue: loads plays from Firestore (plus this device's unsent
+// segments), feeds StatsView, and owns the Listening history and Check
+// artists dialogs. Spec §2.8, §1.6, §4.2.
+import { Firestore, doc, getDoc, getDocs, setDoc, deleteDoc, collection } from "firebase/firestore";
+import { StatsView, StatsSource } from "./statsView";
+import { mergeListens, segmentsFromDocs, monthsToLoad, previousPeriod, Listen, Period, SongInfo,
+  monthPeriod, computeStats } from "./statsEngine";
+import { Segment, playsDocId } from "./playLog";
+import type { PlayHistory } from "./playHistory";
+import type { SongStore } from "./songStore";
+import { serverClock } from "./serverClock";
+
+export interface StatsDeps {
+  db: Firestore;
+  history: PlayHistory;
+  songStore: SongStore;
+  library: () => { id: string; name: string; yt?: string }[];
+  editSong: (yt: string) => void;
+  /** Screenshot stage: a fixed set of plays docs instead of Firestore. */
+  sampleDocs?: { e?: Record<string, Segment>; x?: Record<string, boolean> }[];
+  sampleSongs?: Record<string, SongInfo>;
+  now?: () => number;
+  zone?: string;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+export class StatsPage {
+  readonly view: StatsView;
+  private cache = new Map<string, { e?: Record<string, Segment>; x?: Record<string, boolean> }[]>();
+
+  constructor(root: HTMLElement, private d: StatsDeps) {
+    const src: StatsSource = {
+      zone: () => this.zone(),
+      listens: p => this.listens(p),
+      song: k => this.song(k),
+      songs: () => this.songs(),
+      merges: () => ({}),
+      fxLog: () => d.history.settings.fxLog,
+      now: () => d.now?.() ?? serverClock.nowMs,
+      onHistory: () => void this.historyDialog(),
+      onCheckArtists: ks => this.checkArtists(ks),
+    };
+    this.view = new StatsView(root, src);
+  }
+
+  zone() { return this.d.zone ?? this.d.history.settings.recapTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone; }
+
+  private async monthDocs(month: string) {
+    if (this.d.sampleDocs) return this.d.sampleDocs.filter(x => (x as { id?: string }).id?.startsWith(month));
+    const uid = this.d.history.account;
+    if (!uid) return [];
+    const hit = this.cache.get(month);
+    if (hit) return hit;
+    const out = [];
+    for (let part = 0; part < 20; part++) {
+      const snap = await getDoc(doc(this.d.db, "users", uid, "plays", playsDocId(month, part)));
+      if (!snap.exists()) break;
+      out.push(snap.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
+    }
+    this.cache.set(month, out);
+    return out;
+  }
+
+  async listens(p: Period): Promise<Listen[]> {
+    const months = [...new Set([...monthsToLoad(previousPeriod(p)), ...monthsToLoad(p)])];
+    const docs = (await Promise.all(months.map(m => this.monthDocs(m).catch(() => [])))).flat();
+    return mergeListens([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
+  }
+
+  /** Every play on record (history count, export): one collection read. */
+  private async allListens(): Promise<Listen[]> {
+    let docs = this.d.sampleDocs ?? [];
+    const uid = this.d.history.account;
+    if (!this.d.sampleDocs && uid) {
+      try {
+        const snap = await getDocs(collection(this.d.db, "users", uid, "plays"));
+        docs = snap.docs.map(x => x.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
+      } catch { docs = []; }
+    }
+    return mergeListens([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
+  }
+
+  refresh() { this.cache.clear(); void this.view.render(); }
+
+  songs(): Record<string, SongInfo> {
+    if (this.d.sampleSongs) return this.d.sampleSongs;
+    const out: Record<string, SongInfo> = {};
+    for (const t of this.d.library()) {
+      const k = t.yt ?? `u:${t.id.toLowerCase()}`;
+      const s = t.yt ? this.d.songStore.get(t.yt) : undefined;
+      out[k] = s && s.score >= 70 ? { title: s.title, artists: s.artists, version: s.version }
+        : { title: t.name, artists: s?.src === "user" ? s.artists : [], version: s?.version ?? null };
+    }
+    return out;
+  }
+
+  song(k: string) {
+    const info = this.songs()[k];
+    const s = k.startsWith("u:") ? undefined : this.d.songStore.get(k);
+    const yt = k.startsWith("u:") ? undefined : k;
+    return { title: info?.title ?? "Unknown song", artist: info?.artists.join(", ") ?? "", info,
+             score: this.d.sampleSongs ? 90 : s?.score ?? 0, yt };
+  }
+
+  // ── Listening history dialog (spec §2.8) ────────────────────────────────
+
+  async historyDialog() {
+    const h = this.d.history;
+    const uid = h.account;
+    const zone = this.zone();
+    const now = this.d.now?.() ?? serverClock.nowMs;
+    const listens = await this.allListens();
+    const yearStats = computeStats({ listens, period: { start: 0, end: now + 1, zone, year: false, label: "all" },
+      songs: this.songs() });
+    const since = listens.length
+      ? new Date(Math.min(...listens.map(l => l.t))).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : "";
+    const ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    ov.innerHTML = `<div class="modal-card st-hist"><h4>Listening history</h4>
+      <label class="st-toggle"><input type="checkbox" class="h-on" ${h.settings.history ? "checked" : ""}> Keep listening history</label>
+      <label class="st-toggle"><input type="checkbox" class="h-fx" ${h.settings.fxLog ? "checked" : ""}> Log effects (speed, pitch, bass, reverb)</label>
+      <label class="modal-label">Recap time zone<input class="modal-input h-tz" type="text" value="${esc(zone)}"></label>
+      <p class="modal-note">${yearStats.plays ? `${yearStats.plays.toLocaleString("en-US")} plays since ${since}.` : "No plays yet."}</p>
+      <div class="modal-actions"><button class="link h-export">Export</button>
+        <button class="link h-delete st-danger">Delete history</button>
+        <button class="pill modal-ok">Done</button></div></div>`;
+    document.body.appendChild(ov);
+    const q = <T extends HTMLElement>(c: string) => ov.querySelector("." + c) as T;
+    const save = async () => {
+      if (!uid) return;
+      const tz = q<HTMLInputElement>("h-tz").value.trim();
+      let validTz: string | null = null;
+      try { if (tz) { Intl.DateTimeFormat("en-US", { timeZone: tz }); validTz = tz; } } catch { /* keep old */ }
+      await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), {
+        history: q<HTMLInputElement>("h-on").checked, fxLog: q<HTMLInputElement>("h-fx").checked,
+        ...(validTz ? { recapTz: validTz } : {}),
+      }, { merge: true });
+    };
+    q<HTMLButtonElement>("modal-ok").onclick = () => { void save().then(() => this.refresh()); ov.remove(); };
+    ov.onmousedown = e => { if (e.target === ov) ov.remove(); };
+    q<HTMLButtonElement>("h-export").onclick = () => {
+      const blob = new Blob([JSON.stringify({ segments: listens, songs: this.songs(), settings: h.settings }, null, 1)],
+        { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "pulsor-listening-history.json"; a.click();
+    };
+    q<HTMLButtonElement>("h-delete").onclick = () => {
+      const card = ov.querySelector(".modal-card")!;
+      card.innerHTML = `<h4>Delete all listening history?</h4><p class="modal-note">This removes every play on every
+        device, and your recaps. It cannot be undone.</p><div class="modal-actions">
+        <button class="link h-cancel">Cancel</button><button class="pill st-danger h-confirm">Delete history</button></div>`;
+      (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
+      (card.querySelector(".h-confirm") as HTMLButtonElement).onclick = async () => {
+        ov.remove();
+        h.clearLocal();
+        if (!uid) return;
+        await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: serverClock.nowMs }, { merge: true });
+        for (const c of ["plays", "recaps"]) {
+          const snap = await getDocs(collection(this.d.db, "users", uid, c));
+          await Promise.all(snap.docs.map(x => deleteDoc(x.ref)));
+        }
+        this.refresh();
+      };
+    };
+  }
+
+  // ── Check artists (spec §1.6) ───────────────────────────────────────────
+
+  checkArtists(keys: string[]) {
+    const ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    const rows = keys.filter(k => !k.startsWith("u:")).map(k => {
+      const s = this.song(k);
+      return `<tr data-k="${esc(k)}"><td><div class="st-t">${esc(s.title)}</div>
+        <div class="st-a">${esc(s.artist || "No artist")}</div></td>
+        <td class="st-acts"><button class="link c-swap">Swap</button><button class="link c-edit">Edit</button>
+        <button class="link c-ok">Looks right</button></td></tr>`;
+    }).join("");
+    ov.innerHTML = `<div class="modal-card st-check-card"><h4>Check artists</h4>
+      <p class="modal-note">${keys.length ? "These songs are in your top list, but the title and artist are a guess." : "Every top song has a confident title and artist."}</p>
+      <table class="st-table">${rows}</table>
+      <div class="modal-actions"><button class="pill modal-ok">Done</button></div></div>`;
+    document.body.appendChild(ov);
+    const done = () => { ov.remove(); this.refresh(); };
+    (ov.querySelector(".modal-ok") as HTMLButtonElement).onclick = done;
+    ov.querySelectorAll<HTMLTableRowElement>("tr[data-k]").forEach(tr => {
+      const k = tr.dataset.k!;
+      const s = this.d.songStore.get(k);
+      (tr.querySelector(".c-swap") as HTMLButtonElement).onclick = () => {
+        if (s) this.d.songStore.setUser(k, { title: s.artists.join(", ") || s.title, artists: s.artists.length ? [s.title] : [] });
+        tr.remove();
+      };
+      (tr.querySelector(".c-ok") as HTMLButtonElement).onclick = () => {
+        if (s) this.d.songStore.setUser(k, { title: s.title, artists: s.artists });
+        tr.remove();
+      };
+      (tr.querySelector(".c-edit") as HTMLButtonElement).onclick = () => { ov.remove(); this.d.editSong(k); };
+    });
+  }
+}
+
+export { monthPeriod };

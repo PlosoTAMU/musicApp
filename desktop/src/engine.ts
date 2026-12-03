@@ -11,6 +11,8 @@ import {
   transferPending, knownDurationMs,
 } from "./protocol";
 import { serverClock } from "./serverClock";
+import type { PlayHistory } from "./playHistory";
+import type { PlayCtx } from "./playLog";
 
 export class SyncEngine {
   readonly player = new LocalPlayer();
@@ -27,6 +29,8 @@ export class SyncEngine {
   // matches iOS play() which leaves previousQueue untouched. Owner-local, like
   // iOS (a fresh owner after handover starts with empty history).
   private history: LocalTrack[] = [];
+  /** Listening history logger (ui.ts sets it); absent in tests. */
+  playHistory?: PlayHistory;
   private static readonly HISTORY_MAX = 100;
 
   private pushHistory(t?: LocalTrack) {
@@ -75,10 +79,17 @@ export class SyncEngine {
     this.queueSync = new QueueSync(db, () => coord.ref);
     this.commands = new CommandBus(db, () => coord.ref);
 
-    this.player.onEnded = () => this.trackEnded();
+    this.player.onEnded = () => { this.playHistory?.logger.willChange("done"); this.trackEnded(); };
     this.player.onChange = () => this.onChange?.();
+    // Listening history: every track start, play/pause and stop on THIS
+    // device's element (spec §2.3). Followers never play, so never log.
+    this.player.onStart = (t, paused) =>
+      this.playHistory?.trackStarted(t, this.knownDurMs.get(t.id) ?? 0, !paused);
+    this.player.onPlayState = p => this.playHistory?.logger.setPlaying(p);
+    this.player.onStop = () => this.playHistory?.logger.stop();
 
     coord.onDeposed = () => {          // audio transfers, never double-plays
+      this.playHistory?.logger.stop("handoff");
       this.player.pause();
       this.commands.stop();
     };
@@ -98,6 +109,7 @@ export class SyncEngine {
     // until the 30 s anchor refresh (sync-audit-5 S1). Re-publish once the
     // element reports a real duration.
     this.player.onDuration = () => {
+      if (this.player.durMs > 0) this.playHistory?.logger.setDur(this.player.durMs);
       if (coord.role === "owner" && this.player.current && this.player.durMs > 0) this.publish();
     };
 
@@ -304,7 +316,7 @@ export class SyncEngine {
     switch (cmd.t) {
       case "play": this.player.resume(); break;
       case "pause": this.player.pause(); break;
-      case "next": this.trackEnded(); break;
+      case "next": this.playHistory?.logger.willChange("next"); this.trackEnded(); break;
       case "prev": this.goPrevious(); break;
       case "seek": this.player.seekMs(cmd.ms); break;
       // Not a transport mutation — publish() below carries the new flag back
@@ -334,6 +346,7 @@ export class SyncEngine {
     if (this.coord.role !== "owner") return;
     const prev = this.history.pop();
     if (!prev) { this.player.seekMs(0); return; }
+    this.playHistory?.logger.willChange("prev");
     const cur = this.player.current;
     if (cur) {
       const ref = toRef(cur);
@@ -352,6 +365,7 @@ export class SyncEngine {
     // the "next" command, matching iOS next()). publish() only re-anchors pos 0
     // for followers — same track ref, so no track change goes out.
     if (this.player.loop && this.player.current) {
+      this.playHistory?.logger.loopWrap();
       this.player.seekMs(0);
       this.player.resume();
       this.publish();
@@ -376,6 +390,7 @@ export class SyncEngine {
       }
       this.pushHistory(this.player.current);     // remember what we're leaving
       this.applyCrop(local);
+      this.playHistory?.setCtx("queue");
       this.player.play(local);
       this.publish();
       return;
@@ -424,6 +439,8 @@ export class SyncEngine {
       rev: 0,
       loop: this.player.loop,
     };
+    const lid = this.playHistory?.logger.lid;
+    if (lid) pb.lid = lid;
     if (cur) pb.track = toRef(cur);
     return pb;
   }
@@ -450,7 +467,7 @@ export class SyncEngine {
 
   /** Click a track while another device is playing → that device plays it;
    *  this one stays silent (pure remote). Otherwise play here (takeover). */
-  async playLocal(t: LocalTrack) {
+  async playLocal(t: LocalTrack, ctx: PlayCtx = "single") {
     if (this.hasLiveRemoteOwner()) {
       this.commands.send({ t: "playTrack", ref: toRef(t) });
       // Optimistic mirror — the command round-trips 0.7–2 s; show the chosen
@@ -468,6 +485,7 @@ export class SyncEngine {
       this.becomeCommandTarget();
     }
     this.applyCrop(t);
+    this.playHistory?.setCtx(ctx);
     this.player.play(t);
     this.publish();
   }
@@ -481,7 +499,7 @@ export class SyncEngine {
     this.autoDisableLoop();
     let rest = ts;
     if (this.idle()) {
-      await this.playLocal(ts[0]);
+      await this.playLocal(ts[0], "queue");
       rest = ts.slice(1);
     }
     if (!rest.length) return;
@@ -506,7 +524,7 @@ export class SyncEngine {
         this.coord.remote?.queueVersion ?? 0);
     }
     this.pushHistory(this.player.current);   // iOS: current → previousQueue
-    await this.playLocal(ts[0]);
+    await this.playLocal(ts[0], "queue");
   }
 
   /** Play a queued track now — push current onto history (twin of iOS
@@ -516,7 +534,7 @@ export class SyncEngine {
     this.autoDisableLoop();
     this.pushHistory(this.player.current);
     this.queueRemove(refId);
-    await this.playLocal(t);
+    await this.playLocal(t, "queue");
   }
 
   /** Clear the shared queue — twin of clearQueueAndExitPlaylist() (history is
@@ -577,6 +595,9 @@ export class SyncEngine {
         .map(r => resolve(r, this.library))
         .filter((t): t is LocalTrack => !!t);
       this.applyCrop(local);
+      // Same listen continues here (spec §2.4): adopt the owner's listen id.
+      this.playHistory?.adoptNext(prePb.lid);
+      this.playHistory?.setCtx("queue");
       this.player.play(local, posMs, !(prePb.playing || forcePlay));
     }
     this.becomeCommandTarget();
