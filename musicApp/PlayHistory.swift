@@ -28,7 +28,7 @@ final class PlayHistory {
     private var queue: [PlaySegment] = []
     private var uploading = false
     private var uid = ""
-    private var parts: [String: (part: Int, n: Int)] = [:]
+    private var parts: [String: (part: Int, n: Int, b: Int)] = [:]
     private var listener: ListenerRegistration?
     private var timer: Timer?
     private var adopt: String?
@@ -131,12 +131,15 @@ final class PlayHistory {
                     UserDefaults.standard.set(data, forKey: Self.settingsKey)
                 }
                 if !self.settings.history { self.logger.stop() }
-                if snap != nil { self.settingsReady = true }
+                // Only a server-confirmed snapshot: a cached one may predate a
+                // "Delete history" made on another device.
+                if let snap, !snap.metadata.isFromCache { self.settingsReady = true }
                 self.pump()
             }
     }
 
     private var settingsReady = false
+    private var dropAfterUpload: Set<String> = []
 
     func detach() { listener?.remove(); listener = nil; uid = "" }
 
@@ -171,38 +174,59 @@ final class PlayHistory {
         }
         let ref = col.document(PlayLog.docId(month: month, part: at.part))
         let value = PlayLog.dict(seg)
-        ref.updateData(["e.\(seg.id)": value, "n": FieldValue.increment(Int64(1))]) { [weak self] err in
+        let size = Self.byteEstimate(seg.id, value)
+        let inc: [String: Any] = ["n": FieldValue.increment(Int64(1)), "b": FieldValue.increment(Int64(size))]
+        let finish: (Error?) -> Void = { [weak self] err in
+            guard let self else { return done(false) }
+            if err == nil {
+                self.bump(month, size)
+                // Removed (Song Stats) while it was uploading: tombstone it now.
+                if self.dropAfterUpload.remove(seg.id) != nil {
+                    ref.updateData(["e.\(seg.id)": FieldValue.delete(), "x.\(seg.id)": true])
+                }
+            }
+            done(err == nil)
+        }
+        ref.updateData(inc.merging(["e.\(seg.id)": value]) { a, _ in a }) { err in
             // Code 5 = NOT_FOUND (Firestore codes are the gRPC codes): the
             // month's doc does not exist yet.
             if let err = err as NSError?, err.domain == FirestoreErrorDomain, err.code == 5 {
-                ref.setData(["e": [seg.id: value], "n": FieldValue.increment(Int64(1))], merge: true) { err in
-                    if err == nil { self?.bump(month) }
-                    done(err == nil)
-                }
+                ref.setData(inc.merging(["e": [seg.id: value]]) { a, _ in a }, merge: true) { finish($0) }
                 return
             }
-            if err == nil { self?.bump(month) }
-            done(err == nil)
+            finish(err)
         }
     }
 
-    private func bump(_ month: String) {
-        guard var at = parts[month] else { return }
-        at.n += 1
-        if at.n >= PlayLog.playsPerDoc { at = (at.part + 1, 0) }
-        // The other device writes to the same doc and this count only sees
-        // our own writes: re-read the doc's `n` every 100 writes, so two
-        // writers can overshoot the limit by 100 each, not by thousands.
-        parts[month] = at.n % 100 == 0 ? nil : at
+    /// Bytes a segment adds to its doc: its JSON plus the map key and some
+    /// slack for Firestore's per-field overhead.
+    static func byteEstimate(_ id: String, _ value: [String: Any]) -> Int {
+        let json = (try? JSONSerialization.data(withJSONObject: value)).map(\.count) ?? 800
+        return json + id.utf8.count + 64
     }
 
-    /// First doc of the month with room (its `n` counts segments).
+    private func bump(_ month: String, _ size: Int) {
+        guard var at = parts[month] else { return }
+        at.n += 1
+        at.b += size
+        if at.n >= PlayLog.playsPerDoc || at.b >= PlayLog.bytesPerDoc { at = (at.part + 1, 0, 0) }
+        // The other device writes to the same doc and these counts only see
+        // our own writes: re-read the doc's server `n` and `b` every 50
+        // writes, so two writers overshoot 700 KB by at most ~80 KB.
+        parts[month] = at.n % PlayLog.reprobeEvery == 0 ? nil : at
+    }
+
+    /// First doc of the month with room (`n` counts segments, `b` bytes).
+    /// Read from the server: a cached count could be far behind.
     private func probe(_ col: CollectionReference, _ month: String, part: Int,
-                       done: @escaping ((part: Int, n: Int)?) -> Void) {
-        col.document(PlayLog.docId(month: month, part: part)).getDocument { [weak self] snap, err in
-            if err != nil { return done(nil) }
-            let n = wireInt(snap?.data()?["n"]) ?? 0
-            if n < PlayLog.playsPerDoc { done((part, n)) }
+                       done: @escaping ((part: Int, n: Int, b: Int)?) -> Void) {
+        col.document(PlayLog.docId(month: month, part: part)).getDocument(source: .server) { [weak self] snap, err in
+            if let err = err as NSError?, !(err.domain == FirestoreErrorDomain && err.code == 5) { return done(nil) }
+            let d = snap?.data()
+            let n = wireInt(d?["n"]) ?? 0
+            // Docs written before `b` existed: estimate from the count.
+            let b = wireInt(d?["b"]) ?? n * 400
+            if n < PlayLog.playsPerDoc && b < PlayLog.bytesPerDoc { done((part, n, b)) }
             else { self?.probe(col, month, part: part + 1, done: done) }
         }
     }
@@ -218,7 +242,10 @@ final class PlayHistory {
     /// Song Stats "Remove a play" for segments not uploaded yet: drop them
     /// from the queue and mark them sent so a replay never queues them again.
     func removePending(ids: Set<String>) {
-        let gone = queue.filter { ids.contains($0.id) && $0.id != (uploading ? queue.first?.id : nil) }
+        // The one uploading right now can't be pulled back: tombstone it as
+        // soon as its write lands.
+        if uploading, let first = queue.first, ids.contains(first.id) { dropAfterUpload.insert(first.id) }
+        let gone = queue.filter { ids.contains($0.id) && !dropAfterUpload.contains($0.id) }
         guard !gone.isEmpty else { return }
         queue.removeAll { s in gone.contains { $0.id == s.id } }
         for s in gone { append(JournalOp.sent(s.id).line) }

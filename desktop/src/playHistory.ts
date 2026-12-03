@@ -4,8 +4,8 @@
 // users/{uid}/meta/settings. Twin of musicApp/PlayHistory.swift. Spec §2.5.
 import * as fs from "fs";
 import * as path from "path";
-import { Firestore, doc, getDoc, updateDoc, setDoc, onSnapshot, increment, Unsubscribe } from "firebase/firestore";
-import { PlayLogger, JournalOp, Segment, PlayCtx, FxSetting, replayJournal, segId, monthKey,
+import { Firestore, doc, getDocFromServer, updateDoc, setDoc, onSnapshot, increment, Unsubscribe } from "firebase/firestore";
+import { PlayLogger, BYTES_PER_DOC, REPROBE_EVERY, byteEstimate, JournalOp, Segment, PlayCtx, FxSetting, replayJournal, segId, monthKey,
   playsDocId, PLAYS_PER_DOC } from "./playLog";
 import { DEVICE_ID } from "./protocol";
 import { serverClock } from "./serverClock";
@@ -27,7 +27,7 @@ export class PlayHistory {
   private queue: Segment[] = [];
   private uploading = false;
   private uid = "";
-  private parts = new Map<string, { part: number; n: number }>();   // month → doc with room
+  private parts = new Map<string, { part: number; n: number; b: number }>();   // month → doc with room
   private unsub?: Unsubscribe;
 
   constructor(private db: Firestore, userDataDir: Promise<string>) {
@@ -104,7 +104,9 @@ export class PlayHistory {
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
       if (!this.settings.history) this.logger.stop("stop");
-      this.settingsReady = true;
+      // Only a server-confirmed snapshot: a cached one may predate a "Delete
+      // history" made on another device.
+      if (!snap.metadata.fromCache) this.settingsReady = true;
       void this.pump();
     }, () => {});
   }
@@ -135,28 +137,31 @@ export class PlayHistory {
     const month = monthKey(seg.t);
     let at = this.parts.get(month);
     if (!at) {
-      at = { part: 0, n: 0 };
-      for (;;) {   // first doc of the month with room (its `n` counts segments)
-        const snap = await getDoc(doc(this.db, "users", this.uid, "plays", playsDocId(month, at.part)));
-        at.n = snap.exists() ? Number(snap.data().n ?? 0) : 0;
-        if (at.n < PLAYS_PER_DOC) break;
+      at = { part: 0, n: 0, b: 0 };
+      for (;;) {   // first doc of the month with room (`n` segments, `b` bytes), from the server
+        const snap = await getDocFromServer(doc(this.db, "users", this.uid, "plays", playsDocId(month, at.part)));
+        const d = snap.exists() ? snap.data() : {};
+        at.n = Number(d.n ?? 0);
+        at.b = Number(d.b ?? at.n * 400);   // docs written before `b` existed
+        if (at.n < PLAYS_PER_DOC && at.b < BYTES_PER_DOC) break;
         at.part++;
       }
     }
     const part = at.part;
     const id = segId(seg);
+    const size = byteEstimate(id, seg);
     const ref = doc(this.db, "users", this.uid, "plays", playsDocId(month, part));
     try {
-      await updateDoc(ref, { [`e.${id}`]: seg, n: increment(1) });
+      await updateDoc(ref, { [`e.${id}`]: seg, n: increment(1), b: increment(size) });
     } catch (e) {
       if ((e as { code?: string }).code !== "not-found") throw e;
-      await setDoc(ref, { e: { [id]: seg }, n: increment(1) }, { merge: true });
+      await setDoc(ref, { e: { [id]: seg }, n: increment(1), b: increment(size) }, { merge: true });
     }
-    at.n++;
-    if (at.n >= PLAYS_PER_DOC) at = { part: at.part + 1, n: 0 };
-    // The phone writes to the same doc and this count only sees our own
-    // writes: re-read the doc's `n` every 100 writes.
-    if (at.n % 100 === 0) this.parts.delete(month); else this.parts.set(month, at);
+    at.n++; at.b += size;
+    if (at.n >= PLAYS_PER_DOC || at.b >= BYTES_PER_DOC) at = { part: at.part + 1, n: 0, b: 0 };
+    // The phone writes to the same doc and these counts only see our own
+    // writes: re-read the doc's server `n` and `b` every 50 writes.
+    if (at.n % REPROBE_EVERY === 0) this.parts.delete(month); else this.parts.set(month, at);
   }
 
   /** Closed segments not uploaded yet (Stats shows them right away). */

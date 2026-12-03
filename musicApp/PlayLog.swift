@@ -65,6 +65,11 @@ enum PlayLog {
     static let longPauseMs = 30.0 * 60_000
     static let maxFx = 8
     static let playsPerDoc = 2800
+    /// Spec §2.5: a month doc rolls over at 700 KB. Docs carry `b`, a running
+    /// byte estimate (server increments, so every device sees the total);
+    /// a segment is ~330 B, up to ~800 B with 8 effect buckets.
+    static let bytesPerDoc = 700_000
+    static let reprobeEvery = 50
 
     /// JavaScript's Math.round (half toward +∞), so the twins agree exactly.
     static func jsRound(_ x: Double) -> Int { Int((x + 0.5).rounded(.down)) }

@@ -257,5 +257,11 @@ export function monthKey(t: number): string {
   const d = new Date(t);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
-export const PLAYS_PER_DOC = 2800;   // ≈ 700 KB at ~250 B a segment
+export const PLAYS_PER_DOC = 2800;
+/** Spec §2.5: a month doc rolls over at 700 KB. Docs carry `b`, a running byte
+ *  estimate (server increments, so every device sees the total). */
+export const BYTES_PER_DOC = 700_000;
+export const REPROBE_EVERY = 50;
+/** Bytes a segment adds to its doc: JSON + map key + per-field slack. */
+export const byteEstimate = (id: string, seg: unknown) => new TextEncoder().encode(JSON.stringify(seg)).length + id.length + 64;
 export const playsDocId = (month: string, part: number) => part === 0 ? month : `${month}-${part + 1}`;

@@ -339,6 +339,9 @@ export class Replicator {
             deleted: false, at: serverTimestamp(),
             metaAt: serverTimestamp(), metaBy: DEVICE_ID,
             ...(song ? { song } : {}),
+            // Also keep the crop window the deleted copy had.
+            ...(match[1].cropStartMs != null ? { cropStartMs: match[1].cropStartMs } : {}),
+            ...(match[1].cropEndMs != null ? { cropEndMs: match[1].cropEndMs } : {}),
           });
           this.shadow[t.yt] = { name: t.name, folder: t.folder };
           this.saveShadow();
