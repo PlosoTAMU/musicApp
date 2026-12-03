@@ -427,7 +427,7 @@ struct RewindBars: View {
         VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: values.count > 12 ? 4 : 8) {
                 ForEach(Array(values.enumerated()), id: \.offset) { i, v in
-                    UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
+                    TopRoundedRect(radius: 4)
                         .fill(i == highlight ? Theme.bone : Theme.bone.opacity(0.45))
                         .frame(height: max(v > 0 ? 4 : 0, height * CGFloat(v) / CGFloat(mx)))
                         .frame(maxWidth: .infinity)

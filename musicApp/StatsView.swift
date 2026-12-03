@@ -41,7 +41,7 @@ struct StatsTabView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 140)
                     }
-                    .onChange(of: store.debugAction) { _, a in
+                    .onChange(of: store.debugAction) { a in
                         guard let a, a.hasPrefix("scroll:") else { return }
                         proxy.scrollTo(String(a.dropFirst(7)), anchor: .top)
                     }
@@ -58,7 +58,7 @@ struct StatsTabView: View {
             }
         }
         .task { await store.load() }
-        .onChange(of: store.debugAction) { _, a in
+        .onChange(of: store.debugAction) { a in
             switch a {
             case "song": songSheet = store.stats?.topSongs.first.map { SongKey(k: $0.k) }
             case "history": showHistory = true
@@ -336,7 +336,7 @@ struct ClockChart: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(0..<24, id: \.self) { h in
-                    UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
+                    TopRoundedRect(radius: 3)
                         .fill(h == peak ? Theme.emberLight : Theme.ember)
                         .frame(height: max(hours[h] > 0 ? 3 : 0, 100 * CGFloat(hours[h]) / CGFloat(mx)))
                         .frame(maxWidth: .infinity)
@@ -752,5 +752,23 @@ struct CheckArtistsSheet: View {
         let (t, a) = make(m)
         store.downloads.setUserSongMeta(id: d.id, title: t, artists: a, feat: m.feat, version: m.version)
         keys.removeAll { $0 == k }
+    }
+}
+
+/// A bar with rounded top corners only (UnevenRoundedRectangle is iOS 17;
+/// the app targets 16.4).
+struct TopRoundedRect: Shape {
+    let radius: CGFloat
+    func path(in r: CGRect) -> Path {
+        let c = min(radius, r.width / 2, r.height)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
+        p.addQuadCurve(to: CGPoint(x: r.minX + c, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - c, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + c), control: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.closeSubpath()
+        return p
     }
 }
