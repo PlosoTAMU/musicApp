@@ -458,6 +458,10 @@ struct QueueTrackRow: View {
                         size: 46,
                         cornerRadius: 10
                     )
+                    // Fresh thumbnail state per song: List reuses this row
+                    // (the Now Playing slot) across tracks, and the reused
+                    // view kept the previous song's art.
+                    .id(track.id)
                     .opacity(isPrevious ? 0.55 : 1.0)
 
                     // Pause glyph over the artwork while this row is playing
