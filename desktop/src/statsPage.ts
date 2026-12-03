@@ -204,8 +204,8 @@ export class StatsPage {
           });
         } catch { failed(); return; }
         if (h.account !== uid) { failed(); return; }   // bound to the home it started in
-        h.clearLocal(cut);
         h.applyLocal({ clearedAt: cut });
+        h.clearLocal(cut);
         let snaps;
         try {
           snaps = await Promise.all(["plays", "recaps"].map(c => getDocsFromServer(collection(this.d.db, "users", uid, c))));

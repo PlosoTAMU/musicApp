@@ -384,7 +384,8 @@ final class LibraryReplicator {
             if m.deleted {
                 let ref = db.collection("users").document(uid)
                     .collection("library").document(docId)
-                let f = metaFields(for: d, cloudSong: m.song)
+                var f = metaFields(for: d, cloudSong: m.song)
+                f["deletedBy"] = FieldValue.delete()   // live again: no deleter
                 try? await ref.setData(f, mergeFields: Array(f.keys))
             }
             markUploaded(id)

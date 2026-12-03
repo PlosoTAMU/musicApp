@@ -255,8 +255,8 @@ final class StatsStore: ObservableObject {
             } catch { return false }
             // Bound to the home it started in.
             guard PlayHistory.shared.account == uid else { return false }
-            PlayHistory.shared.clearLocal(before: cut)
             PlayHistory.shared.applyClearedAt(cut, home: uid)
+            PlayHistory.shared.clearLocal(before: cut)
             guard let plays = try? await user.collection("plays").getDocuments(source: .server),
                   let recaps = try? await user.collection("recaps").getDocuments(source: .server) else { return false }
             var ok = true
