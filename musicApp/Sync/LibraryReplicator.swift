@@ -442,8 +442,11 @@ final class LibraryReplicator {
         ]
         f["cropStartMs"] = d.cropStartTime.map { Int($0 * 1000) } ?? FieldValue.delete()
         f["cropEndMs"] = d.cropEndTime.map { Int($0 * 1000) } ?? FieldValue.delete()
-        // Never replace a user's correction in the cloud with a guess.
-        if let song = d.songMeta, !(cloudSong?.src == .user && song.src != .user) { f["song"] = song.wire }
+        // Only when it changed (a crop or rename made offline must not carry a
+        // stale guess over a correction made elsewhere meanwhile), and never
+        // a guess over a user's correction.
+        if let song = d.songMeta, !song.sameValue(as: cloudSong),
+           !(cloudSong?.src == .user && song.src != .user) { f["song"] = song.wire }
         return f
     }
 

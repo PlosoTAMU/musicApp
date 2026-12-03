@@ -661,6 +661,7 @@ struct HistorySettingsSheet: View {
     @State private var count: Int?
     @State private var since = ""
     @State private var confirmDelete = false
+    @State private var deleteOffline = false
     @State private var exportURL: URL?
 
     var body: some View {
@@ -699,9 +700,16 @@ struct HistorySettingsSheet: View {
                 }
             }
             .confirmationDialog("Delete all listening history?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete history", role: .destructive) { Task { await store.deleteAll(); dismiss() } }
+                Button("Delete history", role: .destructive) {
+                    Task { if await store.deleteAll() { dismiss() } else { deleteOffline = true } }
+                }
             } message: {
                 Text("This removes every play on every device, and your recaps. It cannot be undone.")
+            }
+            .alert("Can't delete history right now", isPresented: $deleteOffline) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Connect to the internet and try again. Nothing was deleted.")
             }
             .task { zone = store.zone; await prepare() }
         }

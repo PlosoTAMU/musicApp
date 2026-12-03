@@ -1,7 +1,7 @@
 // Desktop Stats glue: loads plays from Firestore (plus this device's unsent
 // segments), feeds StatsView, and owns the Listening history and Check
 // artists dialogs. Spec §2.8, §1.6, §4.2.
-import { Firestore, doc, getDoc, getDocs, setDoc, deleteDoc, collection } from "firebase/firestore";
+import { Firestore, doc, getDoc, getDocs, getDocsFromServer, setDoc, deleteDoc, collection } from "firebase/firestore";
 import { StatsView, StatsSource } from "./statsView";
 import { mergeListens, segmentsFromDocs, monthsToLoad, previousPeriod, Listen, Period, SongInfo,
   monthPeriod, computeStats } from "./statsEngine";
@@ -168,14 +168,22 @@ export class StatsPage {
         <button class="link h-cancel">Cancel</button><button class="pill st-danger h-confirm">Delete history</button></div>`;
       (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
       (card.querySelector(".h-confirm") as HTMLButtonElement).onclick = async () => {
+        if (!uid) { ov.remove(); h.clearLocal(); this.refresh(); return; }
+        // Online only: a delete queued offline would land later and erase
+        // plays other devices made meanwhile.
+        let snaps;
+        try {
+          snaps = await Promise.all(["plays", "recaps"].map(c => getDocsFromServer(collection(this.d.db, "users", uid, c))));
+        } catch {
+          card.innerHTML = `<h4>Can't delete history right now</h4><p class="modal-note">Connect to the internet and try
+            again. Nothing was deleted.</p><div class="modal-actions"><button class="pill h-cancel">OK</button></div>`;
+          (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
+          return;
+        }
         ov.remove();
         h.clearLocal();
-        if (!uid) return;
         await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: serverClock.nowMs }, { merge: true });
-        for (const c of ["plays", "recaps"]) {
-          const snap = await getDocs(collection(this.d.db, "users", uid, c));
-          await Promise.all(snap.docs.map(x => deleteDoc(x.ref)));
-        }
+        await Promise.all(snaps.flatMap(s => s.docs.map(x => deleteDoc(x.ref))));
         this.refresh();
       };
     };

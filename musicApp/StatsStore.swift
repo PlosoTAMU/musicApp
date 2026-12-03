@@ -213,20 +213,23 @@ final class StatsStore: ObservableObject {
 
     /// "Delete history": every plays and recaps doc, the local journal, and
     /// `historyClearedAt` so other devices drop what they have not sent.
-    func deleteAll() async {
-        PlayHistory.shared.clearLocal()
-        PlayHistory.shared.saveSettings(["historyClearedAt": ServerClock.shared.nowMs])
+    /// Online only (false when the server can't be reached): a delete queued
+    /// offline would land later and erase plays other devices made meanwhile.
+    func deleteAll() async -> Bool {
         let uid = PlayHistory.shared.account
         if !uid.isEmpty {
             let user = Firestore.firestore().collection("users").document(uid)
-            for c in ["plays", "recaps"] {
-                if let snap = try? await user.collection(c).getDocuments() {
-                    for d in snap.documents { try? await d.reference.delete() }
-                }
-            }
+            guard let plays = try? await user.collection("plays").getDocuments(source: .server),
+                  let recaps = try? await user.collection("recaps").getDocuments(source: .server) else { return false }
+            PlayHistory.shared.clearLocal()
+            PlayHistory.shared.saveSettings(["historyClearedAt": ServerClock.shared.nowMs])
+            for d in plays.documents + recaps.documents { try? await d.reference.delete() }
+        } else {
+            PlayHistory.shared.clearLocal()
         }
         docCache = [:]
         await load()
+        return true
     }
 
     /// Check artists (spec §1.6): top-20 songs, or songs by a top-5 artist,

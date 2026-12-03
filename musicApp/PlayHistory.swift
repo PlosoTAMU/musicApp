@@ -126,9 +126,11 @@ final class PlayHistory {
             .addSnapshotListener(includeMetadataChanges: true) { [weak self] snap, _ in
                 guard let self else { return }
                 let d = snap?.data() ?? [:]
-                self.settings = Settings(history: d["history"] as? Bool ?? true,
-                                         fxLog: d["fxLog"] as? Bool ?? true,
-                                         recapTz: d["recapTz"] as? String,
+                // A field the home's doc doesn't have keeps this device's choice
+                // (history turned off before joining must stay off).
+                self.settings = Settings(history: d["history"] as? Bool ?? self.settings.history,
+                                         fxLog: d["fxLog"] as? Bool ?? self.settings.fxLog,
+                                         recapTz: d["recapTz"] as? String ?? self.settings.recapTz,
                                          clearedAt: wireInt(d["historyClearedAt"]) ?? 0)
                 if let data = try? JSONEncoder().encode(self.settings) {
                     UserDefaults.standard.set(data, forKey: Self.settingsKey)

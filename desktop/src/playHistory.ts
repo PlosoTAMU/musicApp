@@ -100,9 +100,10 @@ export class PlayHistory {
     this.unsub = onSnapshot(doc(this.db, "users", uid, "meta", "settings"), { includeMetadataChanges: true }, snap => {
       const d = snap.data() ?? {};
       this.settings = {
-        history: d.history !== false,
-        fxLog: d.fxLog !== false,
-        recapTz: typeof d.recapTz === "string" ? d.recapTz : null,
+        // A field the home's doc doesn't have keeps this device's choice.
+        history: typeof d.history === "boolean" ? d.history : this.settings.history,
+        fxLog: typeof d.fxLog === "boolean" ? d.fxLog : this.settings.fxLog,
+        recapTz: typeof d.recapTz === "string" ? d.recapTz : this.settings.recapTz,
         clearedAt: typeof d.historyClearedAt === "number" ? d.historyClearedAt : 0,
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
