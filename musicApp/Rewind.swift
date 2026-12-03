@@ -90,8 +90,9 @@ final class RewindModel: ObservableObject {
 
     /// Snapshot rule: a period that ended 3+ days ago is read from its
     /// snapshot, or computed and written once.
+    var settled: Bool { store.nowMs >= period.end + 3 * 86_400_000 }
+
     func load() async {
-        let settled = store.nowMs >= period.end + 3 * 86_400_000
         if settled, let doc = recapDoc, let snap = try? await doc.getDocument(), let d = snap.data(),
            let sj = d["stats"] as? [String: Any], let st = PeriodStats(json: sj) {
             let songs = d["songs"] as? [String: [String: String]] ?? [:]
@@ -566,7 +567,9 @@ struct RewindShareScreen: View {
             HStack(spacing: 20) {
                 Button("Hide songs") { showHide = true }
                 Menu("More") {
-                    Button("Update with corrections") { Task { await model.recompute(write: true); render() } }
+                    // Only a settled period has a snapshot to update: writing one
+                    // earlier would freeze a partial month or year.
+                    Button("Update with corrections") { Task { await model.recompute(write: model.settled); render() } }
                 }
             }
             .font(Theme.body(15, weight: .semibold))

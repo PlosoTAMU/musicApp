@@ -761,7 +761,7 @@ struct CheckArtistsSheet: View {
                                          : "These songs are in your top list, but the title and artist are a guess.")
                         .font(Theme.caption(12)).foregroundColor(Theme.boneDim)) {
                         ForEach(keys, id: \.self) { k in
-                            let d = store.display(k)
+                            let d = store.guess(k)
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(d.title).font(Theme.body(15, weight: .semibold)).foregroundColor(Theme.bone)
                                 Text(d.artist.isEmpty ? "No artist" : d.artist).font(Theme.body(13)).foregroundColor(Theme.boneDim)

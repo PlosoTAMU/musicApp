@@ -67,15 +67,23 @@ export class SongStore {
     const meta = resolveSong({ ytTitle: info.title, ytArtists: info.artists, ytTrack: info.track,
       channel: info.channel, titleHint: info.titleHint }, { knownArtists: known, lrclib });
     const stored: StoredSong = { ...meta, ytTitle: info.title, channel: info.channel ?? null };
+    // Re-read after the LRCLIB wait: an edit (here or synced) may have landed.
+    const cur = this.map[info.id];
+    if (cur?.src === "user") return cur;
+    return this.commitGuess(info.id, cur, stored, lrclib);
+  }
+
+  private commitGuess(id: string, prev: StoredSong | undefined, stored: StoredSong,
+                      lrclib: LrclibCheck | null): StoredSong {
     // A value another device already synced may be better (higher score).
     // Keep it, but record the LRCLIB result so `needs` stops asking.
     if (prev && pickSong(prev, stored) === "local") {
       if (!prev.lrclib && lrclib) { prev.lrclib = lrclib; this.save(); }
       return prev;
     }
-    this.map[info.id] = stored;
+    this.map[id] = stored;
     this.save();
-    if (!sameSong(prev, stored)) this.onLocalChange?.(info.id);
+    if (!sameSong(prev, stored)) this.onLocalChange?.(id);
     return stored;
   }
 
@@ -125,7 +133,8 @@ export class SongStore {
   setUser(yt: string, edit: { title: string; artists: string[]; feat?: string[]; version?: string | null }) {
     const prev = this.map[yt];
     this.map[yt] = { title: edit.title.trim(), artists: edit.artists.map(a => a.trim()).filter(Boolean),
-      feat: edit.feat ?? prev?.feat ?? [], version: edit.version ?? prev?.version ?? null,
+      // null clears the version; only an absent field keeps the old one.
+      feat: edit.feat ?? prev?.feat ?? [], version: edit.version !== undefined ? edit.version : (prev?.version ?? null),
       src: "user", score: 100, ytTitle: prev?.ytTitle ?? edit.title, channel: prev?.channel ?? null };
     this.save();
     this.onLocalChange?.(yt);

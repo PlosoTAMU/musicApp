@@ -164,7 +164,7 @@ export class PlayLogger {
       this.closeCurrent("pause");
       this.open(null);
     }
-    this.s!.setPlaying(p, now);
+    this.s?.setPlaying(p, now);
     if (!p) this.checkpoint();
   }
 
@@ -191,7 +191,7 @@ export class PlayLogger {
     if (!this.track) return;
     this.closeCurrent("done");
     this.open(null);
-    this.s!.setPlaying(true, this.d.now());
+    this.s?.setPlaying(true, this.d.now());
   }
 
   /** Call every second or so; writes a checkpoint per 10 s of playing. */

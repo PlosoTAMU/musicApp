@@ -5,7 +5,7 @@ import { Firestore, doc, getDoc, getDocs, setDoc, deleteDoc, collection } from "
 import { StatsView, StatsSource } from "./statsView";
 import { mergeListens, segmentsFromDocs, monthsToLoad, previousPeriod, Listen, Period, SongInfo,
   monthPeriod, computeStats } from "./statsEngine";
-import { Segment, playsDocId } from "./playLog";
+import { Segment, playsDocId, monthKey } from "./playLog";
 import type { PlayHistory } from "./playHistory";
 import type { SongStore } from "./songStore";
 import { serverClock } from "./serverClock";
@@ -51,7 +51,9 @@ export class StatsPage {
     if (this.d.sampleDocs) return this.d.sampleDocs.filter(x => (x as { id?: string }).id?.startsWith(month));
     const uid = this.d.history.account;
     if (!uid) return [];
-    const hit = this.cache.get(month);
+    // The current month keeps changing (uploads land here): never cache it.
+    const live = month === monthKey(this.d.now?.() ?? serverClock.nowMs);
+    const hit = live ? undefined : this.cache.get(month);
     if (hit) return hit;
     const out = [];
     for (let part = 0; part < 20; part++) {
@@ -59,7 +61,7 @@ export class StatsPage {
       if (!snap.exists()) break;
       out.push(snap.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
     }
-    this.cache.set(month, out);
+    if (!live) this.cache.set(month, out);
     return out;
   }
 
@@ -140,10 +142,12 @@ export class StatsPage {
     document.body.appendChild(ov);
     const q = <T extends HTMLElement>(c: string) => ov.querySelector("." + c) as T;
     const save = async () => {
-      if (!uid) return;
       const tz = q<HTMLInputElement>("h-tz").value.trim();
       let validTz: string | null = null;
       try { if (tz) { Intl.DateTimeFormat("en-US", { timeZone: tz }); validTz = tz; } } catch { /* keep old */ }
+      h.applyLocal({ history: q<HTMLInputElement>("h-on").checked, fxLog: q<HTMLInputElement>("h-fx").checked,
+        ...(validTz ? { recapTz: validTz } : {}) });
+      if (!uid) return;
       await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), {
         history: q<HTMLInputElement>("h-on").checked, fxLog: q<HTMLInputElement>("h-fx").checked,
         ...(validTz ? { recapTz: validTz } : {}),
@@ -199,7 +203,10 @@ export class StatsPage {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
     const rows = keys.filter(k => !k.startsWith("u:")).map(k => {
-      const s = this.song(k);
+      // The guess itself, even below the display threshold: it is what the
+      // user is asked to confirm.
+      const g = this.d.sampleSongs ? undefined : this.d.songStore.get(k);
+      const s = g ? { title: g.title, artist: g.artists.join(", ") } : this.song(k);
       return `<tr data-k="${esc(k)}"><td><div class="st-t">${esc(s.title)}</div>
         <div class="st-a">${esc(s.artist || "No artist")}</div></td>
         <td class="st-acts"><button class="link c-swap">Swap</button><button class="link c-edit">Edit</button>

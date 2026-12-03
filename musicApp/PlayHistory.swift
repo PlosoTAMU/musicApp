@@ -168,8 +168,11 @@ final class PlayHistory {
         let month = PlayLog.monthKey(seg.t)
         let col = Firestore.firestore().collection("users").document(uid).collection("plays")
         guard let at = parts[month] else {
+            let account = uid
             probe(col, month, part: 0) { [weak self] found in
-                guard let self, let found else { return done(false) }
+                // Signed out or switched homes while probing: never write
+                // this segment under another (or an empty) account.
+                guard let self, let found, self.uid == account else { return done(false) }
                 self.parts[month] = found
                 self.upload(seg, done: done)
             }
@@ -265,6 +268,13 @@ final class PlayHistory {
 
     /// Writes history settings (merged into users/{uid}/meta/settings).
     func saveSettings(_ fields: [String: Any]) {
+        // Apply here first: signed out there is no snapshot to bring it back,
+        // and Stats recomputes right after this call.
+        if let v = fields["history"] as? Bool { settings.history = v }
+        if let v = fields["fxLog"] as? Bool { settings.fxLog = v }
+        if let v = fields["recapTz"] as? String { settings.recapTz = v }
+        if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: Self.settingsKey) }
+        if !settings.history { logger.stop() }
         guard !uid.isEmpty else { return }
         Firestore.firestore().collection("users").document(uid).collection("meta").document("settings")
             .setData(fields, merge: true)

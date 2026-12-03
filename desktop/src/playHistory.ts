@@ -128,7 +128,9 @@ export class PlayHistory {
         const seg = this.queue[0];
         // Written before "Delete history" on another device: drop it.
         if (seg.t >= this.settings.clearedAt) await this.upload(seg);
-        this.queue.shift();
+        // By id: clearLocal() may have emptied the queue during the await.
+        const i = this.queue.findIndex(q => segId(q) === segId(seg));
+        if (i >= 0) this.queue.splice(i, 1);
         this.append(JSON.stringify({ op: "sent", id: segId(seg) }));
       }
     } catch (e) {
@@ -137,12 +139,14 @@ export class PlayHistory {
   }
 
   private async upload(seg: Segment) {
+    const uid = this.uid;   // fixed for this segment: a sign-out mid-upload must not redirect it
     const month = monthKey(seg.t);
     let at = this.parts.get(month);
     if (!at) {
       at = { part: 0, n: 0, b: 0 };
       for (;;) {   // first doc of the month with room (`n` segments, `b` bytes), from the server
-        const snap = await getDocFromServer(doc(this.db, "users", this.uid, "plays", playsDocId(month, at.part)));
+        const snap = await getDocFromServer(doc(this.db, "users", uid, "plays", playsDocId(month, at.part)));
+        if (this.uid !== uid) throw new Error("account changed");
         const d = snap.exists() ? snap.data() : {};
         at.n = Number(d.n ?? 0);
         // Segments but no `b`: predates byte counting, size unknown, never add to it.
@@ -154,7 +158,7 @@ export class PlayHistory {
     const part = at.part;
     const id = segId(seg);
     const size = byteEstimate(id, seg);
-    const ref = doc(this.db, "users", this.uid, "plays", playsDocId(month, part));
+    const ref = doc(this.db, "users", uid, "plays", playsDocId(month, part));
     try {
       await updateDoc(ref, { [`e.${id}`]: seg, n: increment(1), b: increment(size) });
     } catch (e) {
@@ -166,6 +170,14 @@ export class PlayHistory {
     // The phone writes to the same doc and these counts only see our own
     // writes: re-read the doc's server `n` and `b` every 50 writes.
     if (at.n % REPROBE_EVERY === 0) this.parts.delete(month); else this.parts.set(month, at);
+  }
+
+  /** Apply history settings here at once (signed out there is no snapshot
+   *  to bring them back). */
+  applyLocal(f: { history?: boolean; fxLog?: boolean; recapTz?: string | null }) {
+    this.settings = { ...this.settings, ...f };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    if (!this.settings.history) this.logger.stop("stop");
   }
 
   /** Closed segments not uploaded yet (Stats shows them right away). */

@@ -67,6 +67,16 @@ final class StatsStore: ObservableObject {
 
     struct ShownSong { var title: String; var artist: String; var art: String?; var score: Int }
 
+    /// The guess itself, even below the display threshold (Check artists asks
+    /// the user about exactly this value).
+    func guess(_ k: String) -> (title: String, artist: String) {
+        if sampleSongs == nil, let m = download(for: k)?.songMeta {
+            return (m.title, m.artists.joined(separator: ", "))
+        }
+        let d = display(k)
+        return (d.title, d.artist)
+    }
+
     func display(_ k: String) -> ShownSong {
         let d = download(for: k)
         if let info = sampleSongs?[k] {
@@ -97,7 +107,9 @@ final class StatsStore: ObservableObject {
             guard let snap = try? await col.document(id).getDocument(), snap.exists, let data = snap.data() else { break }
             out.append((id, data))
         }
-        docCache[month] = out
+        // The current month keeps changing (uploads leave the pending queue
+        // and land here): never cache it.
+        if month != PlayLog.monthKey(nowMs) { docCache[month] = out }
         return out
     }
 

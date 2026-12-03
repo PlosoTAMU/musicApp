@@ -1731,7 +1731,12 @@ class DownloadManager: ObservableObject {
                         // Update the download entry with the new file IN
                         // PLACE (same id; crop, folder, provenance survive).
                         self.downloads[index].name = downloadedTitle
-                        self.downloads[index].songMeta = songMeta  // keeps a user edit (guess() returns it)
+                        // Re-read the record: a user edit made during this
+                        // download (here or synced) must win over the guess,
+                        // which was computed from an earlier snapshot.
+                        if self.downloads[index].songMeta?.src != .user {
+                            self.downloads[index].songMeta = songMeta
+                        }
                         self.downloads[index].url = finalURL  // New file location
                         self.downloads[index].thumbnailPath = thumbnailPath?.lastPathComponent
                         self.downloads[index].thumbnailFetchFailedAtMs = nil

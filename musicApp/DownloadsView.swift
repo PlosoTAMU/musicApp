@@ -115,7 +115,13 @@ struct DownloadsView: View {
                                         }
                                         playlistManager.removeFromAllPlaylists(download.id)
                                     }
-                                }
+                                },
+                                // Select mode: a tap toggles the row (the row's own
+                                // tap gesture would otherwise start playback).
+                                onSelectTap: selecting ? {
+                                    if selection.contains(download.id) { selection.remove(download.id) }
+                                    else { selection.insert(download.id) }
+                                } : nil
                             )
                             .opacity(download.pendingDeletion ? 0.55 : 1.0)
                             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 12))
@@ -249,6 +255,7 @@ struct DownloadRow: View {
     /// Saves a user edit of title / artists / featured / version.
     let onEditSong: (String, [String], [String], String?) -> Void
     let onRedownload: () -> Void
+    var onSelectTap: (() -> Void)? = nil
 
     @State private var showRenameAlert = false
     @State private var newName: String = ""
@@ -350,7 +357,7 @@ struct DownloadRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { handleTap() }
+        .onTapGesture { if let onSelectTap { onSelectTap() } else { handleTap() } }
         .task(id: download.id) { durations.load(download.id, url: download.url) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !download.pendingDeletion {

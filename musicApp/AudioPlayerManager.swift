@@ -723,8 +723,10 @@ class AudioPlayerManager: NSObject, ObservableObject {
         if startOffset == 0, !startPaused, playRouter?(track) == true { return }
         // Listening history: a track begins on THIS device (spec §2.3).
         if isPlaylistMode, PlayHistory.shared.ctx == .single { PlayHistory.shared.ctx = .pl }
+        // Opened paused: isPlaying's didSet starts the clock once audio really
+        // plays, so a file that fails to load never accrues listening time.
         PlayHistory.shared.trackStarted(track, songKey: PlayHistory.songKey(
-            videoID: TrackRef.ytIDProvider?(track), id: track.id), durMs: 0, playing: !startPaused)
+            videoID: TrackRef.ytIDProvider?(track), id: track.id), durMs: 0, playing: false)
         PerformanceMonitor.shared.start("AudioPlayer_Play") // ✅ ADDED
         defer { PerformanceMonitor.shared.end("AudioPlayer_Play") } // ✅ ADDED
         currentPlaybackSessionID = UUID()

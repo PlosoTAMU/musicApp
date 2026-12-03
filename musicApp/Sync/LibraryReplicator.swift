@@ -378,7 +378,8 @@ final class LibraryReplicator {
             if m.deleted {
                 let ref = db.collection("users").document(uid)
                     .collection("library").document(docId)
-                try? await ref.setData(metaFields(for: d), merge: true)
+                let f = metaFields(for: d, cloudSong: m.song)
+                try? await ref.setData(f, mergeFields: Array(f.keys))
             }
             markUploaded(id)
             return
@@ -430,7 +431,9 @@ final class LibraryReplicator {
     }
 
     /// Fields iOS owns: name + crop. NEVER folder — desktop is folder authority.
-    private func metaFields(for d: Download) -> [String: Any] {
+    /// mergeFields with every key: `song` is replaced whole (a nested merge
+    /// kept a cleared featured/version), the doc's other fields stay.
+    private func metaFields(for d: Download, cloudSong: SongMeta? = nil) -> [String: Any] {
         var f: [String: Any] = [
             "name": d.name,
             "deleted": false,
@@ -439,7 +442,8 @@ final class LibraryReplicator {
         ]
         f["cropStartMs"] = d.cropStartTime.map { Int($0 * 1000) } ?? FieldValue.delete()
         f["cropEndMs"] = d.cropEndTime.map { Int($0 * 1000) } ?? FieldValue.delete()
-        if let song = d.songMeta { f["song"] = song.wire }
+        // Never replace a user's correction in the cloud with a guess.
+        if let song = d.songMeta, !(cloudSong?.src == .user && song.src != .user) { f["song"] = song.wire }
         return f
     }
 
@@ -450,7 +454,8 @@ final class LibraryReplicator {
            m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }),
            m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }),
            let song = d.songMeta, song.sameValue(as: m.song) { return }
-        Task { try? await ref.setData(self.metaFields(for: d), merge: true) }
+        let f = metaFields(for: d, cloudSong: metaForYt(yt)?.song)
+        Task { try? await ref.setData(f, mergeFields: Array(f.keys)) }
     }
 
     /// Every live doc for the yt, not just the canonical one: a surviving

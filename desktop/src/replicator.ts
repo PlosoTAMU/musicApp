@@ -13,6 +13,7 @@ import {
 import * as path from "path";
 import * as fs from "fs";
 import { TrackMeta, DEVICE_ID } from "./protocol";
+import { SongWire, songFromWire, pickSong } from "./songMeta";
 import { LocalTrack, norm } from "./player";
 import { downloadTrack, YtInfo } from "./download";
 import { canonicalByYt, duplicateDocIds } from "./libraryMeta";
@@ -333,7 +334,12 @@ export class Replicator {
           this.status = `Restoring "${t.name}"…`; this.onChange?.();
           // Carry the song guess/edit: this write replaces the whole doc, and
           // the tombstone's `song` (a user edit, maybe) would be lost.
-          const song = this.songFor?.(t.yt) ?? match[1].song;
+          // Whichever pickSong prefers: a user edit on the tombstone beats a
+          // fresh local guess.
+          const local = this.songFor?.(t.yt) as SongWire | undefined;
+          const old = match[1].song as SongWire | undefined;
+          const lm = local ? songFromWire(local) : null, om = old ? songFromWire(old) : null;
+          const song = lm && om ? (pickSong(om, lm) === "local" ? old : local) : local ?? old;
           await setDoc(doc(this.db, "users", this.uid, "library", match[0]), {
             name: t.name, folder: t.folder, ext, yt: t.yt, by: DEVICE_ID,
             deleted: false, at: serverTimestamp(),
