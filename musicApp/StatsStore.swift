@@ -130,11 +130,13 @@ final class StatsStore: ObservableObject {
     func listens(for p: StatsPeriod) async -> [Listen] {
         let months = Array(Set(StatsEngine.monthsToLoad(StatsEngine.previousPeriod(p)) + StatsEngine.monthsToLoad(p))).sorted()
         let home = PlayHistory.shared.account
+        let before = PlayHistory.shared.pendingSegments()
         var docs: [(id: String, data: [String: Any])] = []
         for m in months { docs += await monthDocs(m) }
         guard PlayHistory.shared.account == home else { return [] }
         for d in docs { for id in (d.data["e"] as? [String: Any] ?? [:]).keys { docOfSegment[id] = d.id } }
-        let segs = Self.live(StatsEngine.segments(fromDocs: docs.map { $0.data }) + PlayHistory.shared.pendingSegments())
+        let data = docs.map { $0.data }
+        let segs = Self.live(StatsEngine.segments(fromDocs: data) + Self.pending(before, data))
         var ls = StatsEngine.mergeListens(segs)
         if sampleDocs != nil, let now = fixedNowMs { ls = ls.filter { $0.t < now } }
         return ls
@@ -199,13 +201,23 @@ final class StatsStore: ObservableObject {
         return cut > 0 ? segs.filter { $0.t >= cut } : segs
     }
 
-    /// Every segment on record (export).
+    /// Pending plays sampled before the reads plus those pending now: one that
+    /// uploads mid-read is in neither the docs read nor the final queue.
+    /// (mergeListens keeps the first copy of an id, the stored one.) Minus
+    /// any the docs tombstone (removed while it uploaded).
+    private static func pending(_ before: [PlaySegment], _ docs: [[String: Any]]) -> [PlaySegment] {
+        var dead = Set<String>()
+        for d in docs { for id in (d["x"] as? [String: Any] ?? [:]).keys { dead.insert(id) } }
+        return (before + PlayHistory.shared.pendingSegments()).filter { !dead.contains($0.id) }
+    }
+
     /// Every segment on record. `complete` only when the server answered:
     /// an offline read may be partial (fine to count, not to export).
     func allSegments() async -> (segs: [PlaySegment], complete: Bool) {
         var docs: [[String: Any]] = sampleDocs ?? []
         var complete = true
         let uid = PlayHistory.shared.account
+        let before = PlayHistory.shared.pendingSegments()
         if sampleDocs == nil, !uid.isEmpty {
             let col = Firestore.firestore().collection("users").document(uid).collection("plays")
             var snap = try? await col.getDocuments(source: .server)
@@ -214,7 +226,9 @@ final class StatsStore: ObservableObject {
             guard PlayHistory.shared.account == uid else { return ([], false) }
             docs = snap?.documents.map { $0.data() } ?? []
         }
-        let all = Self.live(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
+        // By id, stored copy first (export writes segments, not listens).
+        var seen = Set<String>()
+        let all = Self.live((StatsEngine.segments(fromDocs: docs) + Self.pending(before, docs)).filter { seen.insert($0.id).inserted })
         guard sampleDocs != nil, let now = fixedNowMs else { return (all, complete) }
         return (all.filter { $0.t < now }, complete)
     }

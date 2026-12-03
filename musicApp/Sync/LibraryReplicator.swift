@@ -45,6 +45,8 @@ final class LibraryReplicator {
     private var downQueuedYT: Set<String> = []
     private var downloadingYT: Set<String> = []        // in-flight yt ids (≤1 at a time)
     private var tombstonedWhileFetching: Set<String> = []  // deleted elsewhere mid-download
+    private var droppedYTs: Set<String> = []        // such fetches, landed and being removed
+    private var landedYTs: Set<String> = []         // yt ids with a local record (pending deletion too)
     private var downFails: [String: Int] = [:]         // yt id → attempts
     private var processedFailures: Set<UUID> = []
     private var localNames: Set<String> = []            // normalized names, for hasLocally()
@@ -102,7 +104,10 @@ final class LibraryReplicator {
         // main actor, freezing the app on launch for any sizeable library.
         downloads
             .sink { [weak self] list in
-                self?.localNames = Set(list.map { Self.normalize($0.name) })
+                guard let self else { return }
+                self.localNames = Set(list.map { Self.normalize($0.name) })
+                self.landedYTs = Set(list.compactMap(\.videoID))
+                self.retireTombstonedFetches()
             }
             .store(in: &bag)
 
@@ -136,6 +141,7 @@ final class LibraryReplicator {
         downQueuedYT.removeAll()
         downloadingYT.removeAll()
         tombstonedWhileFetching.removeAll()
+        droppedYTs.removeAll()
         downFails.removeAll()
         processedFailures.removeAll()
         snapshotReady = false
@@ -164,6 +170,7 @@ final class LibraryReplicator {
         downQueuedYT.removeAll()
         downloadingYT.removeAll()
         tombstonedWhileFetching.removeAll()
+        droppedYTs.removeAll()
         downFails.removeAll()
         processedFailures.removeAll()
         pendingUploads.removeAll()
@@ -275,7 +282,7 @@ final class LibraryReplicator {
                 let authoredHere = latest.map { ($0.deletedBy ?? $0.metaBy) == SyncDevice.id } ?? false
                 if !authoredHere {
                     if downloadingYT.contains(yt) {
-                        if findDuplicate(yt) != nil {
+                        if landedYTs.contains(yt) {
                             // Landed, not yet reported (2 s debounce): the
                             // deletion below removes it, and the slot frees.
                             downloadingYT.remove(yt)
@@ -357,18 +364,12 @@ final class LibraryReplicator {
 
     private func enqueueMissing(_ list: [Download]) {
         guard !uid.isEmpty else { return }
-        // An automatic download that finished after another device deleted
-        // the song (and nothing revived it meanwhile): remove it, don't
-        // upload it (that would revive the doc as a manual re-download).
-        var dropped = Set<String>()
-        for d in list {
-            guard let yt = d.videoID, tombstonedWhileFetching.contains(yt), downloadingYT.contains(yt) else { continue }
-            tombstonedWhileFetching.remove(yt)
-            if metaByYt[yt] == nil { dropped.insert(yt); applyDeletion(yt) }
-        }
+        // Fetches dropped by retireTombstonedFetches: never uploaded (that
+        // would revive the doc as a manual re-download); forgotten once gone.
+        droppedYTs = droppedYTs.filter { yt in list.contains { $0.videoID == yt } }
         let done = uploadedIDs
         pendingUploads = list.filter {
-            !done.contains($0.id.uuidString) && !$0.pendingDeletion && !dropped.contains($0.videoID ?? "")
+            !done.contains($0.id.uuidString) && !$0.pendingDeletion && !droppedYTs.contains($0.videoID ?? "")
         }
         // A yt id that just finished downloading is no longer "in flight".
         for d in list {
@@ -376,6 +377,24 @@ final class LibraryReplicator {
         }
         pumpUploads()
         pumpDownloads()   // the finished (or dropped) fetch freed the slot
+    }
+
+    /// An automatic download that landed after another device deleted the
+    /// song: free its slot at once (not after the 2 s debounce, which a quick
+    /// local delete could skip entirely) and, unless something revived the
+    /// song meanwhile, remove it.
+    private func retireTombstonedFetches() {
+        for yt in tombstonedWhileFetching where landedYTs.contains(yt) {
+            tombstonedWhileFetching.remove(yt)
+            downloadingYT.remove(yt)
+            let revived = metaByYt[yt] != nil
+            if !revived { droppedYTs.insert(yt) }
+            // Next turn: this runs inside the downloads publisher.
+            DispatchQueue.main.async { [weak self] in
+                if !revived { self?.applyDeletion(yt) }
+                self?.pumpDownloads()
+            }
+        }
     }
 
     private func pumpUploads() {

@@ -5,7 +5,7 @@ import { Firestore, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, s
 import { StatsView, StatsSource } from "./statsView";
 import { mergeListens, segmentsFromDocs, monthsToLoad, previousPeriod, Listen, Period, SongInfo,
   monthPeriod, computeStats } from "./statsEngine";
-import { Segment, playsDocId, monthKey, byteEstimate } from "./playLog";
+import { Segment, segId, playsDocId, monthKey, byteEstimate } from "./playLog";
 import type { PlayHistory } from "./playHistory";
 import type { SongStore } from "./songStore";
 import { serverClock } from "./serverClock";
@@ -73,9 +73,19 @@ export class StatsPage {
   async listens(p: Period): Promise<Listen[]> {
     const months = [...new Set([...monthsToLoad(previousPeriod(p)), ...monthsToLoad(p)])];
     const home = this.d.history.account;
+    const before = this.d.history.pendingSegments();
     const docs = (await Promise.all(months.map(m => this.monthDocs(m).catch(() => [])))).flat();
     if (this.d.history.account !== home) return [];
-    return mergeListens(this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]));
+    return mergeListens(this.live([...segmentsFromDocs(docs), ...this.pending(before, docs)]));
+  }
+
+  /** Pending plays sampled before the reads plus those pending now: one that
+   *  uploads mid-read is in neither the docs read nor the final queue.
+   *  (mergeListens keeps the first copy of an id, the stored one.) Minus any
+   *  the docs tombstone (removed while it uploaded). */
+  private pending(before: Segment[], docs: { x?: Record<string, boolean> }[]): Segment[] {
+    const dead = new Set(docs.flatMap(d => Object.keys(d.x ?? {})));
+    return [...before, ...this.d.history.pendingSegments()].filter(s => !dead.has(segId(s)));
   }
 
   /** Drops segments from before the last "Delete history" (a device that had
@@ -95,6 +105,7 @@ export class StatsPage {
     let docs = this.d.sampleDocs ?? [];
     let complete = true;
     const uid = this.d.history.account;
+    const before = this.d.history.pendingSegments();
     if (!this.d.sampleDocs && uid) {
       const col = collection(this.d.db, "users", uid, "plays");
       type D = { e?: Record<string, Segment>; x?: Record<string, boolean> };
@@ -106,7 +117,11 @@ export class StatsPage {
       // Switched homes while reading (read or not): nothing from either.
       if (this.d.history.account !== uid) return { segs: [], complete: false };
     }
-    return { segs: this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]), complete };
+    // By id, stored copy first (export writes segments, not listens).
+    const seen = new Set<string>();
+    const segs = [...segmentsFromDocs(docs), ...this.pending(before, docs)]
+      .filter(s => { const id = segId(s); if (seen.has(id)) return false; seen.add(id); return true; });
+    return { segs: this.live(segs), complete };
   }
 
   refresh() { this.cache.clear(); void this.view.render(); }
