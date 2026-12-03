@@ -120,7 +120,10 @@ final class PlayHistory {
         settingsReady = false
         listener = Firestore.firestore().collection("users").document(uid)
             .collection("meta").document("settings")
-            .addSnapshotListener { [weak self] snap, _ in
+            // Metadata changes too: when the cached settings already match the
+            // server, the cache-to-server switch changes nothing but metadata,
+            // and without this the listener never confirms (uploads stall).
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snap, _ in
                 guard let self else { return }
                 let d = snap?.data() ?? [:]
                 self.settings = Settings(history: d["history"] as? Bool ?? true,
@@ -224,8 +227,9 @@ final class PlayHistory {
             if let err = err as NSError?, !(err.domain == FirestoreErrorDomain && err.code == 5) { return done(nil) }
             let d = snap?.data()
             let n = wireInt(d?["n"]) ?? 0
-            // Docs written before `b` existed: estimate from the count.
-            let b = wireInt(d?["b"]) ?? n * 400
+            // A doc with segments but no `b` predates byte counting: its size
+            // is unknown and a fresh `b` would undercount it, so never add to it.
+            let b = wireInt(d?["b"]) ?? (n > 0 ? PlayLog.bytesPerDoc : 0)
             if n < PlayLog.playsPerDoc && b < PlayLog.bytesPerDoc { done((part, n, b)) }
             else { self?.probe(col, month, part: part + 1, done: done) }
         }

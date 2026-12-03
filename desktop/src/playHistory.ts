@@ -94,7 +94,10 @@ export class PlayHistory {
     // Hold uploads until this account's settings arrive: a "Delete history"
     // made elsewhere while offline must drop what is queued here first.
     this.settingsReady = false;
-    this.unsub = onSnapshot(doc(this.db, "users", uid, "meta", "settings"), snap => {
+    // Metadata changes too: when the cached settings already match the server,
+    // the cache-to-server switch changes only metadata, and without this the
+    // listener never confirms (uploads stall).
+    this.unsub = onSnapshot(doc(this.db, "users", uid, "meta", "settings"), { includeMetadataChanges: true }, snap => {
       const d = snap.data() ?? {};
       this.settings = {
         history: d.history !== false,
@@ -142,7 +145,8 @@ export class PlayHistory {
         const snap = await getDocFromServer(doc(this.db, "users", this.uid, "plays", playsDocId(month, at.part)));
         const d = snap.exists() ? snap.data() : {};
         at.n = Number(d.n ?? 0);
-        at.b = Number(d.b ?? at.n * 400);   // docs written before `b` existed
+        // Segments but no `b`: predates byte counting, size unknown, never add to it.
+        at.b = d.b != null ? Number(d.b) : at.n > 0 ? BYTES_PER_DOC : 0;
         if (at.n < PLAYS_PER_DOC && at.b < BYTES_PER_DOC) break;
         at.part++;
       }
