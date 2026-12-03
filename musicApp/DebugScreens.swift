@@ -118,10 +118,16 @@ struct DebugScreens: ViewModifier {
         case "nowplaying-fx":
             if let d = pick(low: false) {
                 play(d)
-                audioPlayer.playbackSpeed = 0.8
-                audioPlayer.reverbAmount = 40
-                audioPlayer.effectsBypass = false
                 showNowPlaying = true
+                // After the track has loaded: loading applies the song's own
+                // saved effects and would undo these.
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    audioPlayer.playbackSpeed = 0.8
+                    audioPlayer.reverbAmount = 40
+                    audioPlayer.effectsBypass = false
+                    NSLog("DebugScreens fx: bypass=%d speed=%.2f", audioPlayer.effectsBypass ? 1 : 0, audioPlayer.playbackSpeed)
+                }
             }
         case "queue":
             // 8 songs: play the first, queue 7, skip ahead 3 so the queue
@@ -129,15 +135,21 @@ struct DebugScreens: ViewModifier {
             let songs = downloadManager.sortedDownloads.filter { $0.displayArtist != nil }.prefix(8)
             guard let first = songs.first else { return }
             play(first)
-            for d in songs.dropFirst() {
-                audioPlayer.addToQueue(Track(id: d.id, name: d.name, url: d.url, folderName: "YouTube",
-                                             cropStartTime: d.cropStartTime, cropEndTime: d.cropEndTime))
-            }
             Task {
-                for _ in 0..<3 {
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    audioPlayer.next()
+                // addToQueue is async and auto-starts when nothing plays yet:
+                // let the first song start before queueing the rest.
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                for d in songs.dropFirst() {
+                    audioPlayer.addToQueue(Track(id: d.id, name: d.name, url: d.url, folderName: "YouTube",
+                                                 cropStartTime: d.cropStartTime, cropEndTime: d.cropEndTime))
                 }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                for _ in 0..<3 {
+                    audioPlayer.next()
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                }
+                NSLog("DebugScreens queue: current=%@ queue=%d previous=%d",
+                      audioPlayer.currentTrack?.name ?? "nil", audioPlayer.queue.count, audioPlayer.previousQueue.count)
                 tab?.wrappedValue = 2
             }
         case "playlists":
