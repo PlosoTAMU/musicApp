@@ -109,11 +109,11 @@ struct DownloadsView: View {
                                 },
                                 onRedownload: {
                                     downloadManager.redownload(download) {
-                                        // Old song is being deleted, update UI if needed
+                                        // The old file is gone; the track (same id)
+                                        // stays, in its playlists too.
                                         if audioPlayer.currentTrack?.id == download.id {
                                             audioPlayer.stop()
                                         }
-                                        playlistManager.removeFromAllPlaylists(download.id)
                                     }
                                 },
                                 // Select mode: a tap toggles the row (the row's own

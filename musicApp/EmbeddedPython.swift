@@ -240,12 +240,15 @@ class EmbeddedPython: ObservableObject, @unchecked Sendable {
         // Create safe filename from title
         let safeTitle = title.sanitizedForFilename()
         var outputURL = outputDir.appendingPathComponent("\(safeTitle).m4a")
-        // Another recording (a different video with the same title, or the
-        // old copy a redownload replaces) already has this name: -y would
-        // overwrite its audio. Add the video id (the input's file name).
-        if FileManager.default.fileExists(atPath: outputURL.path) {
-            let tag = inputURL.deletingPathExtension().lastPathComponent
-            outputURL = outputDir.appendingPathComponent("\(safeTitle) [\(tag)].m4a")
+        // Always a path no file has yet: another recording (a different video
+        // with the same title, a renamed one, or the old copy a redownload
+        // replaces and then deletes) may own it, and -y would overwrite it.
+        // Then the video id (the input's file name), then a counter.
+        let tag = inputURL.deletingPathExtension().lastPathComponent
+        var n = 1
+        while FileManager.default.fileExists(atPath: outputURL.path) {
+            outputURL = outputDir.appendingPathComponent(n == 1 ? "\(safeTitle) [\(tag)].m4a" : "\(safeTitle) [\(tag)] \(n).m4a")
+            n += 1
         }
         
         print("📄 [compressAudio] Compressing: \(inputURL.path)")

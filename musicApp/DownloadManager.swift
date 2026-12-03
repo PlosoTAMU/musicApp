@@ -1750,7 +1750,10 @@ class DownloadManager: ObservableObject {
                             // the old audio file.
                             let sharesThumbnail = oldThumbnailPath != nil
                                 && oldThumbnailPath == thumbnailPath?.lastPathComponent
-                            // Create a temporary download object just for deletion
+                            // A stand-in for the old file only (its own id):
+                            // deleted directly. markForDeletion looked it up
+                            // in `downloads`, found nothing, and silently kept
+                            // the old audio.
                             let oldDownloadForDeletion = Download(
                                 id: UUID(),  // Different ID so it doesn't conflict
                                 name: "Old version",
@@ -1760,11 +1763,9 @@ class DownloadManager: ObservableObject {
                                 source: download.source
                             )
                             
-                            self.markForDeletion(oldDownloadForDeletion) { _ in
-                                onOldDeleted()
-                            }
-                            
-                            print("🗑️ [DownloadManager] Scheduled old file for deletion: \(oldFileURL.lastPathComponent)")
+                            self.performDeletion(oldDownloadForDeletion)
+                            onOldDeleted()
+                            print("🗑️ [DownloadManager] Deleted old file: \(oldFileURL.lastPathComponent)")
                         } else {
                             print("ℹ️ [DownloadManager] Old file same as new file or already deleted, skipping deletion")
                             onOldDeleted()

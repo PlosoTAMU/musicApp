@@ -488,7 +488,9 @@ final class LibraryReplicator {
                     .collection("library").document(docId)
                 var f = metaFields(for: d, cloudSong: m.song)
                 f["deletedBy"] = FieldValue.delete()   // live again: no deleter
-                try? await ref.setData(f, mergeFields: Array(f.keys))
+                // Marked uploaded only once revived: a rejected write is
+                // retried on the next downloads change or launch.
+                do { try await ref.setData(f, mergeFields: Array(f.keys)) } catch { return }
             } else if let yt = d.videoID, let live = metaForYt(yt) {
                 // Already in the cloud (a synced download landing, say): take
                 // its name, crop and song now. A correction made elsewhere
