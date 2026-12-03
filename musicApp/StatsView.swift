@@ -706,10 +706,10 @@ struct HistorySettingsSheet: View {
             } message: {
                 Text("This removes every play on every device, and your recaps. It cannot be undone.")
             }
-            .alert("Can't delete history right now", isPresented: $deleteOffline) {
+            .alert("Delete history didn't finish", isPresented: $deleteOffline) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Connect to the internet and try again. Nothing was deleted.")
+                Text("Check your connection and try again.")
             }
             .task { zone = store.zone; await prepare() }
         }

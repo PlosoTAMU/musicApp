@@ -167,7 +167,7 @@ final class PlaySession {
     private(set) var pausedAt: Double?
     private var last: Double
     private var cur: FxSetting?
-    private let logFx: Bool
+    private var logFx: Bool
 
     init(head: Head, now: Double, fx: FxSetting?, logFx: Bool) {
         self.head = head; self.last = now; self.cur = fx; self.logFx = logFx; self.pausedAt = now
@@ -190,6 +190,9 @@ final class PlaySession {
     }
 
     func setFx(_ f: FxSetting?, _ now: Double) { advance(now); cur = f }
+
+    /// "Log effects" switched mid-listen: applies from now on.
+    func setLogFx(_ on: Bool, _ now: Double) { advance(now); logFx = on }
 
     func snapshot(_ now: Double) -> PlaySegment {
         advance(now)
@@ -254,6 +257,9 @@ final class PlayLogger {
         s?.setPlaying(p, now)
         if !p { checkpoint() }
     }
+
+    /// Settings changed: "Log effects" applies to the listen in progress.
+    func fxLogChanged() { s?.setLogFx(d.fxLog(), d.now()) }
 
     func setFx(_ f: FxSetting?) {
         fx = f

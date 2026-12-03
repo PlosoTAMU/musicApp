@@ -84,13 +84,13 @@ export class PlayHistory {
 
   private write(op: JournalOp) {
     this.append(JSON.stringify(op));
-    if (op.op === "close") {
-      // Remember which home this play belongs to: after "Forget home" and
-      // joining another, it must not upload there. Plays made while signed out
-      // carry no home and go to the next one.
-      if (this.uid) { this.homeOf[segId(op.seg)] = this.uid; this.saveHomes(); }
-      this.queue.push(op.seg); void this.pump();
+    // Remember which home a play belongs to from its first checkpoint (so a
+    // crash-recovered one knows too): after "Forget home" and joining another,
+    // it must not upload there. Signed-out plays go to the next home.
+    if ((op.op === "close" || op.op === "cp") && this.uid && !this.homeOf[segId(op.seg)]) {
+      this.homeOf[segId(op.seg)] = this.uid; this.saveHomes();
     }
+    if (op.op === "close") { this.queue.push(op.seg); void this.pump(); }
   }
 
   private homeOf: Record<string, string> = (() => {
@@ -120,6 +120,7 @@ export class PlayHistory {
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
       if (!this.settings.history) this.logger.stop("stop");
+      this.logger.fxLogChanged();
       // Only a server-confirmed snapshot: a cached one may predate a "Delete
       // history" made on another device.
       if (!snap.metadata.fromCache) this.settingsReady = true;
@@ -129,7 +130,10 @@ export class PlayHistory {
 
   private settingsReady = false;
 
-  detach() { this.unsub?.(); this.unsub = undefined; this.uid = ""; }
+  /** "Forget home": the listen in progress ends here, in this home. */
+  detach() { this.logger.stop("stop"); this.unsub?.(); this.unsub = undefined; this.uid = ""; }
+
+  private mine(s: Segment) { const h = this.homeOf[segId(s)]; return !h || h === this.uid; }
 
   /** Upload queued segments one at a time; stops on the first failure and
    *  retries at the next close or attach. Same key twice = same value. */
@@ -190,14 +194,15 @@ export class PlayHistory {
 
   /** Apply history settings here at once (signed out there is no snapshot
    *  to bring them back). */
-  applyLocal(f: { history?: boolean; fxLog?: boolean; recapTz?: string | null }) {
+  applyLocal(f: { history?: boolean; fxLog?: boolean; recapTz?: string | null; clearedAt?: number }) {
     this.settings = { ...this.settings, ...f };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     if (!this.settings.history) this.logger.stop("stop");
+    this.logger.fxLogChanged();
   }
 
   /** Closed segments not uploaded yet (Stats shows them right away). */
-  pendingSegments(): Segment[] { return [...this.queue]; }
+  pendingSegments(): Segment[] { return this.queue.filter(s => this.mine(s)); }
 
   /** "Delete history": forget the local journal and anything unsent. */
   clearLocal() {

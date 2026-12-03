@@ -1451,13 +1451,18 @@ class DownloadManager: ObservableObject {
             downloads[i].songMeta = merged
             saveDownloads()
             notifyChange()
-        } else if let song, let i = downloads.firstIndex(where: { $0.videoID == videoID }),
-                  let cur = downloads[i].songMeta, cur.src == .user, song.src != .user,
-                  !song.sameValue(as: cur) {
-            // The cloud holds a guess over this device's correction (another
-            // device wrote it while it hadn't seen the correction yet): put the
-            // correction back so every device, including new ones, gets it.
-            trackMetaChanged.send(downloads[i])
+        }
+        // The cloud holds a guess over this device's correction (another device
+        // wrote it before it saw the correction): put the correction back so
+        // every device, new ones included, gets it. Sent at the end, once the
+        // remote name and crop are applied, so the write can't revert them.
+        var heal = false
+        if let song, let i = downloads.firstIndex(where: { $0.videoID == videoID }),
+           let cur = downloads[i].songMeta, cur.src == .user, song.src != .user, !song.sameValue(as: cur) {
+            heal = true
+        }
+        defer {
+            if heal, let i = downloads.firstIndex(where: { $0.videoID == videoID }) { trackMetaChanged.send(downloads[i]) }
         }
         if download.name != name {
             renameDownload(download, newName: name, fromSync: true)

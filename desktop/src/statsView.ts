@@ -7,7 +7,7 @@ export interface StatsSource {
   zone(): string;
   /** Listens for the period and the one before it. */
   listens(p: Period): Promise<Listen[]>;
-  song(k: string): { title: string; artist: string; info: SongInfo | undefined; score: number; yt?: string };
+  song(k: string): { title: string; artist: string; info: SongInfo | undefined; score: number; yt?: string; guessed?: boolean };
   songs(): Record<string, SongInfo>;
   merges(): Record<string, string>;
   fxLog(): boolean;
@@ -165,7 +165,10 @@ export class StatsView {
   flagged(st: PeriodStats): string[] {
     const topArtists = new Set(st.topArtists.slice(0, 5).map(a => a.name));
     const out = new Set<string>();
-    for (const s of st.topSongs.slice(0, 20)) if (this.src.song(s.k).score < 70) out.add(s.k);
+    for (const s of st.topSongs.slice(0, 20)) {
+      const d = this.src.song(s.k);
+      if (d.score < 70 && d.guessed !== false) out.add(s.k);
+    }
     for (const s of st.topSongs) {
       const d = this.src.song(s.k);
       if (d.score < 70 && (d.info?.artists ?? []).some(a => topArtists.has(a))) out.add(s.k);

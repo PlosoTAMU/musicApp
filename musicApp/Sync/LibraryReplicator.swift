@@ -457,7 +457,16 @@ final class LibraryReplicator {
            m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }),
            m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }),
            let song = d.songMeta, song.sameValue(as: m.song) { return }
-        let f = metaFields(for: d, cloudSong: metaForYt(yt)?.song)
+        let cloud = metaForYt(yt)
+        var f = metaFields(for: d, cloudSong: cloud?.song)
+        // Only what differs from the cloud copy: a write that carries values
+        // the doc already has (a song correction put back, say) must not
+        // revert a rename or crop another device made meanwhile.
+        if let m = cloud, !m.deleted {
+            if m.name == d.name { f.removeValue(forKey: "name") }
+            if m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropStartMs") }
+            if m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropEndMs") }
+        }
         Task { try? await ref.setData(f, mergeFields: Array(f.keys)) }
     }
 

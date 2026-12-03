@@ -100,13 +100,16 @@ final class PlayHistory {
 
     private func write(_ op: JournalOp) {
         append(op.line)
-        if case .close(let seg) = op {
-            // Remember which home this play belongs to: after "Forget home"
-            // and joining another, it must not upload there. Plays made while
-            // signed out carry no home and go to the next one.
-            if !uid.isEmpty { homeOf[seg.id] = uid; saveHomes() }
-            queue.append(seg); pump()
+        // Remember which home a play belongs to from its first checkpoint (so
+        // a crash-recovered one knows too): after "Forget home" and joining
+        // another, it must not upload there. Plays made while signed out carry
+        // no home and go to the next one.
+        switch op {
+        case .cp(let seg), .close(let seg):
+            if !uid.isEmpty, homeOf[seg.id] == nil { homeOf[seg.id] = uid; saveHomes() }
+        case .sent: break
         }
+        if case .close(let seg) = op { queue.append(seg); pump() }
     }
 
     private static let homesKey = "pulsor.history.homeOf.v1"
@@ -147,6 +150,7 @@ final class PlayHistory {
                     UserDefaults.standard.set(data, forKey: Self.settingsKey)
                 }
                 if !self.settings.history { self.logger.stop() }
+                self.logger.fxLogChanged()
                 // Only a server-confirmed snapshot: a cached one may predate a
                 // "Delete history" made on another device.
                 if let snap, !snap.metadata.isFromCache { self.settingsReady = true }
@@ -157,7 +161,10 @@ final class PlayHistory {
     private var settingsReady = false
     private var dropAfterUpload: Set<String> = []
 
-    func detach() { listener?.remove(); listener = nil; uid = "" }
+    /// "Forget home": the listen in progress ends here, in this home.
+    func detach() { logger.stop(); listener?.remove(); listener = nil; uid = "" }
+
+    private func mine(_ s: PlaySegment) -> Bool { homeOf[s.id].map { $0 == uid } ?? true }
 
     /// One upload at a time; stops on the first failure, retried at the next
     /// close or attach. Same key twice = same value, so retries are safe.
@@ -260,7 +267,7 @@ final class PlayHistory {
     var account: String { uid }
 
     /// Closed segments not uploaded yet (Stats shows them right away).
-    func pendingSegments() -> [PlaySegment] { queue }
+    func pendingSegments() -> [PlaySegment] { queue.filter { mine($0) } }
 
     /// Song Stats "Remove a play" for segments not uploaded yet: drop them
     /// from the queue and mark them sent so a replay never queues them again.
@@ -290,8 +297,10 @@ final class PlayHistory {
         if let v = fields["history"] as? Bool { settings.history = v }
         if let v = fields["fxLog"] as? Bool { settings.fxLog = v }
         if let v = fields["recapTz"] as? String { settings.recapTz = v }
+        if let v = fields["historyClearedAt"] as? Int { settings.clearedAt = v }
         if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: Self.settingsKey) }
         if !settings.history { logger.stop() }
+        logger.fxLogChanged()
         guard !uid.isEmpty else { return }
         Firestore.firestore().collection("users").document(uid).collection("meta").document("settings")
             .setData(fields, merge: true)

@@ -106,6 +106,9 @@ export class PlaySession {
 
   setFx(f: FxSetting | null, now: number) { this.advance(now); this.cur = f; }
 
+  /** "Log effects" switched mid-listen: applies from now on. */
+  setLogFx(on: boolean, now: number) { this.advance(now); this.logFx = on; }
+
   snapshot(now: number): Segment {
     this.advance(now);
     return { ...this.head, wall: Math.round(this.wall), media: Math.round(this.media),
@@ -167,6 +170,9 @@ export class PlayLogger {
     this.s?.setPlaying(p, now);
     if (!p) this.checkpoint();
   }
+
+  /** Settings changed: "Log effects" applies to the listen in progress. */
+  fxLogChanged() { this.s?.setLogFx(this.d.fxLog(), this.d.now()); }
 
   setFx(f: FxSetting | null) {
     this.fx = f;

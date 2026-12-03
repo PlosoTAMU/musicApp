@@ -23,6 +23,7 @@ final class StatsStore: ObservableObject {
     var fixedNowMs: Int?
 
     private var docCache: [String: [(id: String, data: [String: Any])]] = [:]
+    private var cacheUid = ""
     private var docOfSegment: [String: String] = [:]
 
     init(downloads: DownloadManager) {
@@ -97,8 +98,10 @@ final class StatsStore: ObservableObject {
                 return (id, d)
             }
         }
-        if let hit = docCache[month] { return hit }
         let uid = PlayHistory.shared.account
+        // Cached docs belong to the home they were read from.
+        if uid != cacheUid { docCache = [:]; cacheUid = uid }
+        if let hit = docCache[month] { return hit }
         guard !uid.isEmpty else { return [] }
         let col = Firestore.firestore().collection("users").document(uid).collection("plays")
         var out: [(id: String, data: [String: Any])] = []
@@ -222,9 +225,17 @@ final class StatsStore: ObservableObject {
             guard let plays = try? await user.collection("plays").getDocuments(source: .server),
                   let recaps = try? await user.collection("recaps").getDocuments(source: .server) else { return false }
             let cut = ServerClock.shared.nowMs
+            // The cut must be on the server before anything is pruned: it is
+            // what makes every device drop older plays.
+            do {
+                try await user.collection("meta").document("settings").setData(["historyClearedAt": cut], merge: true)
+            } catch { return false }
             PlayHistory.shared.clearLocal()
             PlayHistory.shared.saveSettings(["historyClearedAt": cut])
-            for d in recaps.documents { try? await d.reference.delete() }
+            var ok = true
+            for d in recaps.documents {
+                do { try await d.reference.delete() } catch { ok = false }
+            }
             // Per doc, in a transaction: drop only segments from before the
             // cut. A plain delete could land late (connection lost mid-way)
             // and erase plays another device made after it; a transaction
@@ -232,19 +243,25 @@ final class StatsStore: ObservableObject {
             let db = Firestore.firestore()
             for d in plays.documents {
                 let ref = d.reference
-                _ = try? await db.txn { tx -> Bool in
+                let done = try? await db.txn { tx -> Bool in
                     let snap = try tx.getDocument(ref)
                     guard let data = snap.data() else { return true }
                     let e = data["e"] as? [String: Any] ?? [:]
                     let keep = e.filter { (PlayLog.segment($0.value)?.t ?? 0) >= cut }
-                    if keep.isEmpty { tx.deleteDocument(ref); return true }
+                    // An emptied doc stays (as {e: {}, n: 0, b: 0}): readers
+                    // walk parts 0, 1, 2… and stop at the first missing one,
+                    // so deleting part 0 would hide a surviving part 1.
                     let b = keep.reduce(0) { $0 + PlayHistory.byteEstimate($1.key, $1.value as? [String: Any] ?? [:]) }
                     var out: [String: Any] = ["e": keep, "n": keep.count, "b": b]
                     if let x = data["x"] { out["x"] = x }
                     tx.setData(out, forDocument: ref)
                     return true
                 }
+                if done != true { ok = false }
             }
+            docCache = [:]
+            await load()
+            return ok
         } else {
             PlayHistory.shared.clearLocal()
         }
@@ -259,7 +276,10 @@ final class StatsStore: ObservableObject {
         guard let st = stats else { return [] }
         let top = Set(st.topArtists.prefix(5).map(\.name))
         var out: [String] = []
-        for s in st.topSongs.prefix(20) where display(s.k).score < 70 { out.append(s.k) }
+        // Only songs that have a guess to check (one still waiting for its
+        // lookup has nothing to confirm or swap yet).
+        let guessed = { (k: String) in self.sampleSongs != nil || self.download(for: k)?.songMeta != nil }
+        for s in st.topSongs.prefix(20) where display(s.k).score < 70 && guessed(s.k) { out.append(s.k) }
         for s in st.topSongs where !out.contains(s.k) {
             let d = download(for: s.k)
             if display(s.k).score < 70, let a = d?.songMeta?.artists, a.contains(where: { top.contains($0) }) { out.append(s.k) }

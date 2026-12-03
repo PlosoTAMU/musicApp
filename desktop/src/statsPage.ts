@@ -27,6 +27,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
 
 export class StatsPage {
   readonly view: StatsView;
+  private cacheUid = "";
   private cache = new Map<string, { e?: Record<string, Segment>; x?: Record<string, boolean> }[]>();
 
   constructor(root: HTMLElement, private d: StatsDeps) {
@@ -50,6 +51,8 @@ export class StatsPage {
   private async monthDocs(month: string) {
     if (this.d.sampleDocs) return this.d.sampleDocs.filter(x => (x as { id?: string }).id?.startsWith(month));
     const uid = this.d.history.account;
+    // Cached docs belong to the home they were read from.
+    if (uid !== this.cacheUid) { this.cache.clear(); this.cacheUid = uid; }
     if (!uid) return [];
     // The current month keeps changing (uploads land here): never cache it.
     const live = month === monthKey(this.d.now?.() ?? serverClock.nowMs);
@@ -113,7 +116,9 @@ export class StatsPage {
     const s = k.startsWith("u:") ? undefined : this.d.songStore.get(k);
     const yt = k.startsWith("u:") ? undefined : k;
     return { title: info?.title ?? "Unknown song", artist: info?.artists.join(", ") ?? "", info,
-             score: this.d.sampleSongs ? 90 : s?.score ?? 0, yt };
+             score: this.d.sampleSongs ? 90 : s?.score ?? 0, yt,
+             // Has a guess to check (one waiting for its lookup has none yet).
+             guessed: !!this.d.sampleSongs || !!s };
   }
 
   // ── Listening history dialog (spec §2.8) ────────────────────────────────
@@ -180,12 +185,21 @@ export class StatsPage {
           (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
           return;
         }
-        ov.remove();
         const cut = serverClock.nowMs;
+        const failed = () => {
+          card.innerHTML = `<h4>Delete history didn't finish</h4><p class="modal-note">Check your connection and try
+            again.</p><div class="modal-actions"><button class="pill h-cancel">OK</button></div>`;
+          (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
+        };
+        // The cut must be on the server before anything is pruned: it is what
+        // makes every device drop older plays.
+        try {
+          await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: cut }, { merge: true });
+        } catch { failed(); return; }
         h.clearLocal();
-        await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: cut }, { merge: true });
+        h.applyLocal({ clearedAt: cut });
         const [plays, recaps] = snaps;
-        await Promise.all(recaps.docs.map(x => deleteDoc(x.ref)));
+        let ok = (await Promise.allSettled(recaps.docs.map(x => deleteDoc(x.ref)))).every(r => r.status === "fulfilled");
         // Per doc, in a transaction: drop only segments from before the cut.
         // A plain delete could land late and erase plays another device made
         // after it; a transaction never runs offline and re-reads on a race.
@@ -196,11 +210,14 @@ export class StatsPage {
             const data = snap.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> };
             const keep = Object.fromEntries(Object.entries(data.e ?? {}).filter(([, s]) => s.t >= cut));
             const ids = Object.keys(keep);
-            if (!ids.length) { tx.delete(p.ref); return; }
+            // An emptied doc stays ({e: {}, n: 0, b: 0}): readers walk parts
+            // 0, 1, 2… and stop at the first missing one.
             tx.set(p.ref, { e: keep, n: ids.length, b: ids.reduce((b, id) => b + byteEstimate(id, keep[id]), 0),
               ...(data.x ? { x: data.x } : {}) });
-          }).catch(e => console.log("[history] prune failed", e));
+          }).catch(e => { ok = false; console.log("[history] prune failed", e); });
         }
+        if (!ok) { failed(); this.refresh(); return; }
+        ov.remove();
         this.refresh();
       };
     };
