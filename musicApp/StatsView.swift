@@ -719,19 +719,23 @@ struct HistorySettingsSheet: View {
     }
 
     private func prepare() async {
-        let all = await store.allListens()
+        let segs = await store.allSegments()
+        let all = StatsEngine.mergeListens(segs)
         let plays = all.filter(\.isPlay)
         count = plays.count
         if let first = plays.map(\.t).min() {
             let f = DateFormatter(); f.dateFormat = "MMMM yyyy"
             since = f.string(from: Date(timeIntervalSince1970: Double(first) / 1000))
         }
-        let rows: [[String: Any]] = all.map { l in
-            ["lid": l.lid, "k": l.k, "t": l.t, "wall": l.wall, "media": l.media, "dur": l.dur, "end": l.end.rawValue,
-             "dev": l.dev, "tz": l.tz, "title": store.display(l.k).title, "artist": store.display(l.k).artist]
+        // Spec §2.8: every segment as stored, plus the song titles and artists.
+        let rows: [[String: Any]] = segs.sorted { $0.t < $1.t }.map { PlayLog.dict($0) }
+        var songs: [String: [String: Any]] = [:]
+        for k in Set(segs.map(\.k)) {
+            let d = store.display(k)
+            songs[k] = ["title": d.title, "artist": d.artist]
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("pulsor-listening-history.json")
-        if let data = try? JSONSerialization.data(withJSONObject: ["listens": rows, "settings":
+        if let data = try? JSONSerialization.data(withJSONObject: ["segments": rows, "songs": songs, "settings":
             ["history": history, "fxLog": fxLog, "recapTz": zone]], options: [.prettyPrinted]) {
             try? data.write(to: url)
             exportURL = url

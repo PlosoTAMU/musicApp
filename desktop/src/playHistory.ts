@@ -91,6 +91,9 @@ export class PlayHistory {
     this.unsub?.();
     this.uid = uid;
     this.parts.clear();
+    // Hold uploads until this account's settings arrive: a "Delete history"
+    // made elsewhere while offline must drop what is queued here first.
+    this.settingsReady = false;
     this.unsub = onSnapshot(doc(this.db, "users", uid, "meta", "settings"), snap => {
       const d = snap.data() ?? {};
       this.settings = {
@@ -101,17 +104,19 @@ export class PlayHistory {
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
       if (!this.settings.history) this.logger.stop("stop");
+      this.settingsReady = true;
       void this.pump();
     }, () => {});
-    void this.pump();
   }
+
+  private settingsReady = false;
 
   detach() { this.unsub?.(); this.unsub = undefined; this.uid = ""; }
 
   /** Upload queued segments one at a time; stops on the first failure and
    *  retries at the next close or attach. Same key twice = same value. */
   private async pump() {
-    if (this.uploading || !this.uid) return;
+    if (this.uploading || !this.uid || !this.settingsReady) return;
     this.uploading = true;
     try {
       while (this.queue.length && this.uid) {
@@ -149,7 +154,9 @@ export class PlayHistory {
     }
     at.n++;
     if (at.n >= PLAYS_PER_DOC) at = { part: at.part + 1, n: 0 };
-    this.parts.set(month, at);
+    // The phone writes to the same doc and this count only sees our own
+    // writes: re-read the doc's `n` every 100 writes.
+    if (at.n % 100 === 0) this.parts.delete(month); else this.parts.set(month, at);
   }
 
   /** Closed segments not uploaded yet (Stats shows them right away). */

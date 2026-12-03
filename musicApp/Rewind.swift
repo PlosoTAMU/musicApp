@@ -1,4 +1,5 @@
 import SwiftUI
+import Photos
 import FirebaseFirestore
 
 // Rewind (spec §5): a story player over a month's or a year's PeriodStats,
@@ -604,8 +605,17 @@ struct RewindShareScreen: View {
 
     private func save() {
         guard let image else { return }
-        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        note = "Saved to Photos."
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async { note = "Allow Pulsor to add photos in Settings to save the image." }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            } completionHandler: { ok, _ in
+                DispatchQueue.main.async { note = ok ? "Saved to Photos." : "Couldn't save the image." }
+            }
+        }
     }
 
     private func makePlaylist(replace: Bool) {

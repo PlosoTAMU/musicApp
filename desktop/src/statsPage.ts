@@ -66,11 +66,21 @@ export class StatsPage {
   async listens(p: Period): Promise<Listen[]> {
     const months = [...new Set([...monthsToLoad(previousPeriod(p)), ...monthsToLoad(p)])];
     const docs = (await Promise.all(months.map(m => this.monthDocs(m).catch(() => [])))).flat();
-    return mergeListens([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
+    return mergeListens(this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]));
+  }
+
+  /** Drops segments from before the last "Delete history" (a device that had
+   *  not seen it yet may have uploaded them after the delete). */
+  private live(segs: Segment[]): Segment[] {
+    const cut = this.d.history.settings.clearedAt;
+    return cut > 0 ? segs.filter(s => s.t >= cut) : segs;
   }
 
   /** Every play on record (history count, export): one collection read. */
-  private async allListens(): Promise<Listen[]> {
+  private async allListens(): Promise<Listen[]> { return mergeListens(await this.allSegments()); }
+
+  /** Every segment on record (export): one collection read. */
+  private async allSegments(): Promise<Segment[]> {
     let docs = this.d.sampleDocs ?? [];
     const uid = this.d.history.account;
     if (!this.d.sampleDocs && uid) {
@@ -79,7 +89,7 @@ export class StatsPage {
         docs = snap.docs.map(x => x.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
       } catch { docs = []; }
     }
-    return mergeListens([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
+    return this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
   }
 
   refresh() { this.cache.clear(); void this.view.render(); }
@@ -111,7 +121,8 @@ export class StatsPage {
     const uid = h.account;
     const zone = this.zone();
     const now = this.d.now?.() ?? serverClock.nowMs;
-    const listens = await this.allListens();
+    const segments = await this.allSegments();
+    const listens = mergeListens(segments);
     const yearStats = computeStats({ listens, period: { start: 0, end: now + 1, zone, year: false, label: "all" },
       songs: this.songs() });
     const since = listens.length
@@ -141,7 +152,7 @@ export class StatsPage {
     q<HTMLButtonElement>("modal-ok").onclick = () => { void save().then(() => this.refresh()); ov.remove(); };
     ov.onmousedown = e => { if (e.target === ov) ov.remove(); };
     q<HTMLButtonElement>("h-export").onclick = () => {
-      const blob = new Blob([JSON.stringify({ segments: listens, songs: this.songs(), settings: h.settings }, null, 1)],
+      const blob = new Blob([JSON.stringify({ segments: [...segments].sort((a, b) => a.t - b.t), songs: this.songs(), settings: h.settings }, null, 1)],
         { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = "pulsor-listening-history.json"; a.click();

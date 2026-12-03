@@ -107,7 +107,7 @@ final class StatsStore: ObservableObject {
         var docs: [(id: String, data: [String: Any])] = []
         for m in months { docs += await monthDocs(m) }
         for d in docs { for id in (d.data["e"] as? [String: Any] ?? [:]).keys { docOfSegment[id] = d.id } }
-        let segs = StatsEngine.segments(fromDocs: docs.map { $0.data }) + PlayHistory.shared.pendingSegments()
+        let segs = Self.live(StatsEngine.segments(fromDocs: docs.map { $0.data }) + PlayHistory.shared.pendingSegments())
         var ls = StatsEngine.mergeListens(segs)
         if sampleDocs != nil, let now = fixedNowMs { ls = ls.filter { $0.t < now } }
         return ls
@@ -157,17 +157,29 @@ final class StatsStore: ObservableObject {
         return true
     }
 
-    /// Every play on record (history count and export).
-    func allListens() async -> [Listen] {
+    /// Drops segments from before the last "Delete history" (a device that
+    /// had not seen it yet may have uploaded them after the delete).
+    static func live(_ segs: [PlaySegment]) -> [PlaySegment] {
+        let cut = PlayHistory.shared.settings.clearedAt
+        return cut > 0 ? segs.filter { $0.t >= cut } : segs
+    }
+
+    /// Every segment on record (export).
+    func allSegments() async -> [PlaySegment] {
         var docs: [[String: Any]] = sampleDocs ?? []
         let uid = PlayHistory.shared.account
         if sampleDocs == nil, !uid.isEmpty,
            let snap = try? await Firestore.firestore().collection("users").document(uid).collection("plays").getDocuments() {
             docs = snap.documents.map { $0.data() }
         }
-        let all = StatsEngine.mergeListens(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
+        let all = Self.live(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
         guard sampleDocs != nil, let now = fixedNowMs else { return all }
         return all.filter { $0.t < now }
+    }
+
+    /// Every play on record (history count).
+    func allListens() async -> [Listen] {
+        StatsEngine.mergeListens(await allSegments())
     }
 
     /// Song Stats "Remove a play": tombstone every segment of the listen.
@@ -175,8 +187,10 @@ final class StatsStore: ObservableObject {
         listens.removeAll { $0.lid == listen.lid && $0.t == listen.t }
         stats = StatsEngine.compute(listens: listens, period: period, songs: songs(),
                                     fxLog: PlayHistory.shared.settings.fxLog)
+        guard sampleDocs == nil else { return }
+        PlayHistory.shared.removePending(ids: Set(listen.ids))
         let uid = PlayHistory.shared.account
-        guard sampleDocs == nil, !uid.isEmpty else { return }
+        guard !uid.isEmpty else { return }
         let col = Firestore.firestore().collection("users").document(uid).collection("plays")
         for id in listen.ids {
             guard let docId = docOfSegment[id] else { continue }

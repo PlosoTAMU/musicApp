@@ -114,6 +114,10 @@ final class PlayHistory {
         listener?.remove()
         self.uid = uid
         parts = [:]
+        // Hold uploads until this account's settings arrive: a "Delete
+        // history" made on another device while this one was offline must
+        // drop the plays queued here before any of them upload.
+        settingsReady = false
         listener = Firestore.firestore().collection("users").document(uid)
             .collection("meta").document("settings")
             .addSnapshotListener { [weak self] snap, _ in
@@ -127,17 +131,19 @@ final class PlayHistory {
                     UserDefaults.standard.set(data, forKey: Self.settingsKey)
                 }
                 if !self.settings.history { self.logger.stop() }
+                if snap != nil { self.settingsReady = true }
                 self.pump()
             }
-        pump()
     }
+
+    private var settingsReady = false
 
     func detach() { listener?.remove(); listener = nil; uid = "" }
 
     /// One upload at a time; stops on the first failure, retried at the next
     /// close or attach. Same key twice = same value, so retries are safe.
     private func pump() {
-        guard !uploading, !uid.isEmpty, let seg = queue.first else { return }
+        guard !uploading, !uid.isEmpty, settingsReady, let seg = queue.first else { return }
         uploading = true
         let finish: (Bool) -> Void = { [weak self] ok in
             guard let self else { return }
@@ -184,7 +190,10 @@ final class PlayHistory {
         guard var at = parts[month] else { return }
         at.n += 1
         if at.n >= PlayLog.playsPerDoc { at = (at.part + 1, 0) }
-        parts[month] = at
+        // The other device writes to the same doc and this count only sees
+        // our own writes: re-read the doc's `n` every 100 writes, so two
+        // writers can overshoot the limit by 100 each, not by thousands.
+        parts[month] = at.n % 100 == 0 ? nil : at
     }
 
     /// First doc of the month with room (its `n` counts segments).
@@ -205,6 +214,15 @@ final class PlayHistory {
 
     /// Closed segments not uploaded yet (Stats shows them right away).
     func pendingSegments() -> [PlaySegment] { queue }
+
+    /// Song Stats "Remove a play" for segments not uploaded yet: drop them
+    /// from the queue and mark them sent so a replay never queues them again.
+    func removePending(ids: Set<String>) {
+        let gone = queue.filter { ids.contains($0.id) && $0.id != (uploading ? queue.first?.id : nil) }
+        guard !gone.isEmpty else { return }
+        queue.removeAll { s in gone.contains { $0.id == s.id } }
+        for s in gone { append(JournalOp.sent(s.id).line) }
+    }
 
     /// "Delete history": forget the local journal and anything unsent.
     func clearLocal() {

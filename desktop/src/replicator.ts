@@ -331,10 +331,14 @@ export class Replicator {
         if (match && match[1].deleted && t.yt) {
           // Manual re-download of a deleted track → revive the doc in place.
           this.status = `Restoring "${t.name}"…`; this.onChange?.();
+          // Carry the song guess/edit: this write replaces the whole doc, and
+          // the tombstone's `song` (a user edit, maybe) would be lost.
+          const song = this.songFor?.(t.yt) ?? match[1].song;
           await setDoc(doc(this.db, "users", this.uid, "library", match[0]), {
             name: t.name, folder: t.folder, ext, yt: t.yt, by: DEVICE_ID,
             deleted: false, at: serverTimestamp(),
             metaAt: serverTimestamp(), metaBy: DEVICE_ID,
+            ...(song ? { song } : {}),
           });
           this.shadow[t.yt] = { name: t.name, folder: t.folder };
           this.saveShadow();
