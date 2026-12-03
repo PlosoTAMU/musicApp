@@ -60,6 +60,11 @@ struct AsyncThumbnailView: View {
     
     private func loadImageAsync() {
         loadTask?.cancel()
+        // Invalidate any decode still in flight, on EVERY path below: a cache
+        // hit used to return without this, so a slower decode for the previous
+        // path finished afterwards, still matched the generation, and painted
+        // the previous song's art over the current one.
+        loadGeneration += 1
         
         guard let path = thumbnailPath else {
             image = nil
@@ -84,7 +89,6 @@ struct AsyncThumbnailView: View {
         
         // ⚡ Capture size locally to avoid referencing self in detached task
         let targetSize = size
-        loadGeneration += 1
         let generation = loadGeneration
         
         loadTask = Task.detached(priority: .utility) {

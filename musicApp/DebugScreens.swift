@@ -147,7 +147,7 @@ struct DebugScreens: ViewModifier {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 for _ in 0..<3 {
                     audioPlayer.next()
-                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    try? await Task.sleep(nanoseconds: 500_000_000)
                 }
                 NSLog("DebugScreens queue: current=%@ queue=%d previous=%d",
                       audioPlayer.currentTrack?.name ?? "nil", audioPlayer.queue.count, audioPlayer.previousQueue.count)
