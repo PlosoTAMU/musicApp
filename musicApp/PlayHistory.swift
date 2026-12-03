@@ -281,6 +281,14 @@ final class PlayHistory {
         for s in gone { append(JournalOp.sent(s.id).line) }
     }
 
+    /// Delete history's cut, already written to `home`'s settings: apply it
+    /// here only while still in that home.
+    func applyClearedAt(_ cut: Int, home: String) {
+        guard uid == home else { return }
+        settings.clearedAt = max(settings.clearedAt, cut)
+        if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: Self.settingsKey) }
+    }
+
     /// "Delete history": forget the local journal and anything unsent.
     func clearLocal() {
         logger.stop()

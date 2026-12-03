@@ -1,7 +1,7 @@
 // Desktop Stats glue: loads plays from Firestore (plus this device's unsent
 // segments), feeds StatsView, and owns the Listening history and Check
 // artists dialogs. Spec §2.8, §1.6, §4.2.
-import { Firestore, doc, getDoc, getDocs, getDocsFromServer, setDoc, deleteDoc, collection, runTransaction } from "firebase/firestore";
+import { Firestore, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, deleteDoc, collection, runTransaction } from "firebase/firestore";
 import { StatsView, StatsSource } from "./statsView";
 import { mergeListens, segmentsFromDocs, monthsToLoad, previousPeriod, Listen, Period, SongInfo,
   monthPeriod, computeStats } from "./statsEngine";
@@ -64,13 +64,17 @@ export class StatsPage {
       if (!snap.exists()) break;
       out.push(snap.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
     }
+    // Switched homes while reading: this belongs to the old one.
+    if (this.d.history.account !== uid) return [];
     if (!live) this.cache.set(month, out);
     return out;
   }
 
   async listens(p: Period): Promise<Listen[]> {
     const months = [...new Set([...monthsToLoad(previousPeriod(p)), ...monthsToLoad(p)])];
+    const home = this.d.history.account;
     const docs = (await Promise.all(months.map(m => this.monthDocs(m).catch(() => [])))).flat();
+    if (this.d.history.account !== home) return [];
     return mergeListens(this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]));
   }
 
@@ -91,6 +95,7 @@ export class StatsPage {
     if (!this.d.sampleDocs && uid) {
       try {
         const snap = await getDocs(collection(this.d.db, "users", uid, "plays"));
+        if (this.d.history.account !== uid) return [];
         docs = snap.docs.map(x => x.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
       } catch { docs = []; }
     }
@@ -176,28 +181,27 @@ export class StatsPage {
         if (!uid) { ov.remove(); h.clearLocal(); this.refresh(); return; }
         // Online only: a delete queued offline would land later and erase
         // plays other devices made meanwhile.
-        let snaps;
-        try {
-          snaps = await Promise.all(["plays", "recaps"].map(c => getDocsFromServer(collection(this.d.db, "users", uid, c))));
-        } catch {
-          card.innerHTML = `<h4>Can't delete history right now</h4><p class="modal-note">Connect to the internet and try
-            again. Nothing was deleted.</p><div class="modal-actions"><button class="pill h-cancel">OK</button></div>`;
-          (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
-          return;
-        }
-        const cut = serverClock.nowMs;
         const failed = () => {
           card.innerHTML = `<h4>Delete history didn't finish</h4><p class="modal-note">Check your connection and try
             again.</p><div class="modal-actions"><button class="pill h-cancel">OK</button></div>`;
           (card.querySelector(".h-cancel") as HTMLButtonElement).onclick = () => ov.remove();
         };
-        // The cut must be on the server before anything is pruned: it is what
-        // makes every device drop older plays.
+        const settingsRef = doc(this.d.db, "users", uid, "meta", "settings");
+        // Online only (a write made offline would only wait), and the cut goes
+        // to the server before anything is read or pruned: it makes every
+        // device drop older plays, and a doc created after it is read below.
+        const cut = serverClock.nowMs;
         try {
-          await setDoc(doc(this.d.db, "users", uid, "meta", "settings"), { historyClearedAt: cut }, { merge: true });
+          await getDocFromServer(settingsRef);
+          await setDoc(settingsRef, { historyClearedAt: cut }, { merge: true });
         } catch { failed(); return; }
+        if (h.account !== uid) { failed(); return; }   // bound to the home it started in
         h.clearLocal();
         h.applyLocal({ clearedAt: cut });
+        let snaps;
+        try {
+          snaps = await Promise.all(["plays", "recaps"].map(c => getDocsFromServer(collection(this.d.db, "users", uid, c))));
+        } catch { failed(); return; }
         const [plays, recaps] = snaps;
         let ok = (await Promise.allSettled(recaps.docs.map(x => deleteDoc(x.ref)))).every(r => r.status === "fulfilled");
         // Per doc, in a transaction: drop only segments from before the cut.
@@ -255,7 +259,7 @@ export class StatsPage {
         <button class="link c-ok">Looks right</button></td></tr>`;
     }).join("");
     ov.innerHTML = `<div class="modal-card st-check-card"><h4>Check artists</h4>
-      <p class="modal-note">${keys.length ? "These songs are in your top list, but the title and artist are a guess." : "Every top song has a confident title and artist."}</p>
+      <p class="modal-note">${keys.length ? "These songs are in your top list, but the title and artist are a guess." : "No guesses to review."}</p>
       <table class="st-table">${rows}</table>
       <div class="modal-actions">${gate ? `<button class="ghost-btn modal-skip">Skip for now</button>` : ""}<button class="pill modal-ok">${gate ? "Continue" : "Done"}</button></div></div>`;
     document.body.appendChild(ov);

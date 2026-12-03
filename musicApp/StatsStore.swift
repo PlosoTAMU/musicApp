@@ -110,6 +110,8 @@ final class StatsStore: ObservableObject {
             guard let snap = try? await col.document(id).getDocument(), snap.exists, let data = snap.data() else { break }
             out.append((id, data))
         }
+        // Switched homes while reading: this belongs to the old one.
+        guard PlayHistory.shared.account == uid else { return [] }
         // The current month keeps changing (uploads leave the pending queue
         // and land here): never cache it.
         if month != PlayLog.monthKey(nowMs) { docCache[month] = out }
@@ -119,8 +121,10 @@ final class StatsStore: ObservableObject {
     /// Listens covering `p` and the period before it.
     func listens(for p: StatsPeriod) async -> [Listen] {
         let months = Array(Set(StatsEngine.monthsToLoad(StatsEngine.previousPeriod(p)) + StatsEngine.monthsToLoad(p))).sorted()
+        let home = PlayHistory.shared.account
         var docs: [(id: String, data: [String: Any])] = []
         for m in months { docs += await monthDocs(m) }
+        guard PlayHistory.shared.account == home else { return [] }
         for d in docs { for id in (d.data["e"] as? [String: Any] ?? [:]).keys { docOfSegment[id] = d.id } }
         let segs = Self.live(StatsEngine.segments(fromDocs: docs.map { $0.data }) + PlayHistory.shared.pendingSegments())
         var ls = StatsEngine.mergeListens(segs)
@@ -185,6 +189,7 @@ final class StatsStore: ObservableObject {
         let uid = PlayHistory.shared.account
         if sampleDocs == nil, !uid.isEmpty,
            let snap = try? await Firestore.firestore().collection("users").document(uid).collection("plays").getDocuments() {
+            guard PlayHistory.shared.account == uid else { return [] }
             docs = snap.documents.map { $0.data() }
         }
         let all = Self.live(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
@@ -222,16 +227,20 @@ final class StatsStore: ObservableObject {
         let uid = PlayHistory.shared.account
         if !uid.isEmpty {
             let user = Firestore.firestore().collection("users").document(uid)
+            let settingsDoc = user.collection("meta").document("settings")
+            // Reachability first (a write made offline would only wait).
+            guard (try? await settingsDoc.getDocument(source: .server)) != nil else { return false }
+            let cut = ServerClock.shared.nowMs
+            // The cut goes to the server before anything is read or pruned:
+            // it makes every device drop older plays, and a doc created after
+            // this point is found by the read below.
+            do { try await settingsDoc.setData(["historyClearedAt": cut], merge: true) } catch { return false }
+            // Bound to the home it started in.
+            guard PlayHistory.shared.account == uid else { return false }
+            PlayHistory.shared.clearLocal()
+            PlayHistory.shared.applyClearedAt(cut, home: uid)
             guard let plays = try? await user.collection("plays").getDocuments(source: .server),
                   let recaps = try? await user.collection("recaps").getDocuments(source: .server) else { return false }
-            let cut = ServerClock.shared.nowMs
-            // The cut must be on the server before anything is pruned: it is
-            // what makes every device drop older plays.
-            do {
-                try await user.collection("meta").document("settings").setData(["historyClearedAt": cut], merge: true)
-            } catch { return false }
-            PlayHistory.shared.clearLocal()
-            PlayHistory.shared.saveSettings(["historyClearedAt": cut])
             var ok = true
             for d in recaps.documents {
                 do { try await d.reference.delete() } catch { ok = false }

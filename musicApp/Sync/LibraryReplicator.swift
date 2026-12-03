@@ -463,6 +463,9 @@ final class LibraryReplicator {
         // the doc already has (a song correction put back, say) must not
         // revert a rename or crop another device made meanwhile.
         if let m = cloud, !m.deleted {
+            // Already live: re-sending deleted=false could undo a delete that
+            // another device made after this cache was filled.
+            f.removeValue(forKey: "deleted")
             if m.name == d.name { f.removeValue(forKey: "name") }
             if m.cropStartMs == d.cropStartTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropStartMs") }
             if m.cropEndMs == d.cropEndTime.map({ Int($0 * 1000) }) { f.removeValue(forKey: "cropEndMs") }

@@ -765,7 +765,7 @@ struct CheckArtistsSheet: View {
             ZStack {
                 AppBackground()
                 List {
-                    Section(footer: Text(keys.isEmpty ? "Every top song has a confident title and artist."
+                    Section(footer: Text(keys.isEmpty ? "No guesses to review."
                                          : "These songs are in your top list, but the title and artist are a guess.")
                         .font(Theme.caption(12)).foregroundColor(Theme.boneDim)) {
                         ForEach(keys, id: \.self) { k in
