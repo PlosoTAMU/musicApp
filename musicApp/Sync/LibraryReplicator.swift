@@ -51,7 +51,7 @@ final class LibraryReplicator {
     private var heldTombstones: Set<String> = []    // seen only in a cached snapshot so far
     private var downFails: [String: Int] = [:]         // yt id → attempts
     private var processedFailures: Set<UUID> = []
-    private var localNames: Set<String> = []            // normalized names, for hasLocally()
+    private var localNames: Set<String> = []            // normalized names of records with no yt id, for hasLocally()
     private let findDuplicate: (String) -> Download?
     private let startDownload: (String, String, DownloadSource, String) -> Void
     private let applyMeta: (String, TrackMeta) -> Void
@@ -108,7 +108,9 @@ final class LibraryReplicator {
             .sink { [weak self] list in
                 guard let self else { return }
                 self.latestDownloads = list
-                self.localNames = Set(list.map { Self.normalize($0.name) })
+                // Only records without a YouTube id: one with a different id
+                // is a different video, whatever its title.
+                self.localNames = Set(list.filter { $0.videoID == nil }.map { Self.normalize($0.name) })
                 self.landedYTs = Set(list.compactMap(\.videoID))
                 self.retireTombstonedFetches()
                 // Any other fetch that landed frees its slot now, not after
@@ -355,6 +357,9 @@ final class LibraryReplicator {
     }
 
     private func pumpDownloads() {
+        // Not from a cached snapshot (it may list tracks deleted since); the
+        // first server-confirmed one pumps.
+        guard snapshotReady else { return }
         // Was recursive with an O(N) `meta.values.first` per iteration — on a
         // first-sync backlog against a populated library that's ~N² work on
         // MainActor (sync-audit-3.md F9). While-loop + yt-index makes it O(N).
@@ -431,6 +436,11 @@ final class LibraryReplicator {
         }
     }
 
+    /// Still in the library (not deleted or pending deletion).
+    private func isHere(_ d: Download) -> Bool {
+        latestDownloads.contains { $0.id == d.id && !$0.pendingDeletion }
+    }
+
     private func pumpUploads() {
         guard snapshotReady, !uploadInFlight, let next = pendingUploads.first else { return }
         pendingUploads.removeFirst()
@@ -453,7 +463,7 @@ final class LibraryReplicator {
         let id = d.id.uuidString
         // Deleted here (or by another device's tombstone, applied here) since
         // it was queued: never mirror or revive it.
-        guard latestDownloads.contains(where: { $0.id == d.id && !$0.pendingDeletion }) else { return }
+        guard isHere(d) else { return }
 
         // Already mirrored under a DIFFERENT doc id — e.g. this file just
         // arrived via down-sync (which mints a fresh local UUID). If the match
@@ -497,6 +507,8 @@ final class LibraryReplicator {
                 markUploaded(id)
                 return
             }
+            // Deleted while the lookup ran (no doc existed for pushTombstone).
+            guard isHere(d) else { return }
 
             // Metadata only — the yt id is the source of truth; receiving
             // devices run their own yt-dlp download from it.
@@ -512,6 +524,11 @@ final class LibraryReplicator {
             if let e = d.cropEndTime { doc["cropEndMs"] = Int(e * 1000) }
             if let song = d.songMeta { doc["song"] = song.wire }
             try await docRef.setData(doc)
+            // Deleted while the write ran: tombstone what was just created.
+            if !isHere(d) {
+                try? await docRef.setData(["deleted": true, "deletedBy": SyncDevice.id,
+                                           "metaAt": FieldValue.serverTimestamp(), "metaBy": SyncDevice.id], merge: true)
+            }
 
             markUploaded(id)
             print("☁️ [Replicator] Mirrored \(d.name)")
