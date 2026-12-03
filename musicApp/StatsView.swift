@@ -663,6 +663,7 @@ struct HistorySettingsSheet: View {
     @State private var confirmDelete = false
     @State private var deleteOffline = false
     @State private var exportURL: URL?
+    @State private var exportPartial = false
 
     var body: some View {
         NavigationView {
@@ -684,7 +685,7 @@ struct HistorySettingsSheet: View {
                         if let exportURL {
                             ShareLink(item: exportURL) { Text("Export") }
                         } else {
-                            Text("Export").foregroundColor(Theme.boneFaint)
+                            Text(exportPartial ? "Export needs a connection" : "Export").foregroundColor(Theme.boneFaint)
                         }
                         Button("Delete history", role: .destructive) { confirmDelete = true }
                     }
@@ -727,7 +728,8 @@ struct HistorySettingsSheet: View {
     }
 
     private func prepare() async {
-        let segs = await store.allSegments()
+        let (segs, complete) = await store.allSegments()
+        exportPartial = !complete
         let all = StatsEngine.mergeListens(segs)
         let plays = all.filter(\.isPlay)
         count = plays.count
@@ -742,6 +744,8 @@ struct HistorySettingsSheet: View {
             let d = store.display(k)
             songs[k] = ["title": d.title, "artist": d.artist]
         }
+        // A backup must hold everything: no export from a partial offline read.
+        guard complete else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("pulsor-listening-history.json")
         if let data = try? JSONSerialization.data(withJSONObject: ["segments": rows, "songs": songs, "settings":
             ["history": history, "fxLog": fxLog, "recapTz": zone]], options: [.prettyPrinted]) {

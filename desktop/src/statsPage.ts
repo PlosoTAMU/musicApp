@@ -86,21 +86,27 @@ export class StatsPage {
   }
 
   /** Every play on record (history count, export): one collection read. */
-  private async allListens(): Promise<Listen[]> { return mergeListens(await this.allSegments()); }
+  private async allListens(): Promise<Listen[]> { return mergeListens((await this.allSegments()).segs); }
 
-  /** Every segment on record (export): one collection read. */
-  private async allSegments(): Promise<Segment[]> {
+  /** Every segment on record: one collection read. `complete` only when the
+   *  server answered (an offline read may be partial: fine to count, not to
+   *  export). */
+  private async allSegments(): Promise<{ segs: Segment[]; complete: boolean }> {
     let docs = this.d.sampleDocs ?? [];
+    let complete = true;
     const uid = this.d.history.account;
     if (!this.d.sampleDocs && uid) {
-      try {
-        const snap = await getDocs(collection(this.d.db, "users", uid, "plays"));
-        docs = snap.docs.map(x => x.data() as { e?: Record<string, Segment>; x?: Record<string, boolean> });
-      } catch { docs = []; }
+      const col = collection(this.d.db, "users", uid, "plays");
+      type D = { e?: Record<string, Segment>; x?: Record<string, boolean> };
+      try { docs = (await getDocsFromServer(col)).docs.map(x => x.data() as D); }
+      catch {
+        complete = false;
+        try { docs = (await getDocs(col)).docs.map(x => x.data() as D); } catch { docs = []; }
+      }
       // Switched homes while reading (read or not): nothing from either.
-      if (this.d.history.account !== uid) return [];
+      if (this.d.history.account !== uid) return { segs: [], complete: false };
     }
-    return this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]);
+    return { segs: this.live([...segmentsFromDocs(docs), ...this.d.history.pendingSegments()]), complete };
   }
 
   refresh() { this.cache.clear(); void this.view.render(); }
@@ -134,7 +140,7 @@ export class StatsPage {
     const uid = h.account;
     const zone = this.zone();
     const now = this.d.now?.() ?? serverClock.nowMs;
-    const segments = await this.allSegments();
+    const { segs: segments, complete } = await this.allSegments();
     const listens = mergeListens(segments);
     const yearStats = computeStats({ listens, period: { start: 0, end: now + 1, zone, year: false, label: "all" },
       songs: this.songs() });
@@ -147,7 +153,7 @@ export class StatsPage {
       <label class="st-toggle"><input type="checkbox" class="h-fx" ${h.settings.fxLog ? "checked" : ""}> Log effects (speed, pitch, bass, reverb)</label>
       <label class="modal-label">Recap time zone<input class="modal-input h-tz" type="text" value="${esc(zone)}"></label>
       <p class="modal-note">${yearStats.plays ? `${yearStats.plays.toLocaleString("en-US")} plays since ${since}.` : "No plays yet."}</p>
-      <div class="modal-actions"><button class="link h-export">Export</button>
+      <div class="modal-actions"><button class="link h-export" ${complete ? "" : `disabled title="A backup must hold everything: connect to export."`}>${complete ? "Export" : "Export needs a connection"}</button>
         <button class="link h-delete st-danger">Delete history</button>
         <button class="pill modal-ok">Done</button></div></div>`;
     document.body.appendChild(ov);
@@ -167,6 +173,7 @@ export class StatsPage {
     q<HTMLButtonElement>("modal-ok").onclick = () => { void save().then(() => this.refresh()); ov.remove(); };
     ov.onmousedown = e => { if (e.target === ov) ov.remove(); };
     q<HTMLButtonElement>("h-export").onclick = () => {
+      if (!complete) return;
       const blob = new Blob([JSON.stringify({ segments: [...segments].sort((a, b) => a.t - b.t), songs: this.songs(), settings: h.settings }, null, 1)],
         { type: "application/json" });
       const a = document.createElement("a");

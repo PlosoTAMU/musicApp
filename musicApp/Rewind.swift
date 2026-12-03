@@ -111,6 +111,7 @@ final class RewindModel: ObservableObject {
         let at = store.nowMs
         let used = PlayHistory.shared.settings.clearedAt   // the cut these plays are filtered by
         let target = write ? recapDoc : nil                 // the home it is computed for
+        if target != nil { store.dropCache() }   // saved totals come from fresh reads
         let reads = store.unconfirmedReads
         let st = await store.compute(period)
         var songs: [String: ShownSong] = [:]

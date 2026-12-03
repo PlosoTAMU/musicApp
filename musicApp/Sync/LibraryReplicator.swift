@@ -274,9 +274,17 @@ final class LibraryReplicator {
                 let latest = tombstoneDocId(forYT: yt).flatMap { meta[$0] }
                 let authoredHere = latest.map { ($0.deletedBy ?? $0.metaBy) == SyncDevice.id } ?? false
                 if !authoredHere {
-                    // A fetch already running can't be cancelled: drop its
-                    // result when it lands instead of reviving the doc.
-                    if downloadingYT.contains(yt) { tombstonedWhileFetching.insert(yt) }
+                    if downloadingYT.contains(yt) {
+                        if findDuplicate(yt) != nil {
+                            // Landed, not yet reported (2 s debounce): the
+                            // deletion below removes it, and the slot frees.
+                            downloadingYT.remove(yt)
+                        } else {
+                            // Still fetching (can't be cancelled): drop the
+                            // result when it lands instead of reviving the doc.
+                            tombstonedWhileFetching.insert(yt)
+                        }
+                    }
                     applyDeletion(yt)
                 }
                 continue
@@ -333,6 +341,7 @@ final class LibraryReplicator {
             processedFailures.insert(failed.id)
             guard let yt = downloadingYT.first(where: { failed.url.contains($0) }) else { continue }
             downloadingYT.remove(yt)
+            tombstonedWhileFetching.remove(yt)
             let attempts = (downFails[yt] ?? 0) + 1
             downFails[yt] = attempts
             // Up to 3 attempts, then drop until the next snapshot (mirrors replicator.ts).
@@ -366,6 +375,7 @@ final class LibraryReplicator {
             if let yt = d.videoID { downloadingYT.remove(yt); downFails.removeValue(forKey: yt) }
         }
         pumpUploads()
+        pumpDownloads()   // the finished (or dropped) fetch freed the slot
     }
 
     private func pumpUploads() {

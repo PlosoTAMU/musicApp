@@ -200,24 +200,33 @@ final class StatsStore: ObservableObject {
     }
 
     /// Every segment on record (export).
-    func allSegments() async -> [PlaySegment] {
+    /// Every segment on record. `complete` only when the server answered:
+    /// an offline read may be partial (fine to count, not to export).
+    func allSegments() async -> (segs: [PlaySegment], complete: Bool) {
         var docs: [[String: Any]] = sampleDocs ?? []
+        var complete = true
         let uid = PlayHistory.shared.account
         if sampleDocs == nil, !uid.isEmpty {
-            let snap = try? await Firestore.firestore().collection("users").document(uid).collection("plays").getDocuments()
+            let col = Firestore.firestore().collection("users").document(uid).collection("plays")
+            var snap = try? await col.getDocuments(source: .server)
+            if snap == nil { complete = false; snap = try? await col.getDocuments(source: .cache) }
             // Switched homes while reading (read or not): nothing from either.
-            guard PlayHistory.shared.account == uid else { return [] }
+            guard PlayHistory.shared.account == uid else { return ([], false) }
             docs = snap?.documents.map { $0.data() } ?? []
         }
         let all = Self.live(StatsEngine.segments(fromDocs: docs) + PlayHistory.shared.pendingSegments())
-        guard sampleDocs != nil, let now = fixedNowMs else { return all }
-        return all.filter { $0.t < now }
+        guard sampleDocs != nil, let now = fixedNowMs else { return (all, complete) }
+        return (all.filter { $0.t < now }, complete)
     }
 
     /// Every play on record (history count).
     func allListens() async -> [Listen] {
-        StatsEngine.mergeListens(await allSegments())
+        StatsEngine.mergeListens(await allSegments().segs)
     }
+
+    /// Next reads go to the server (a settled Rewind must not be saved from
+    /// month data read before a late upload).
+    func dropCache() { docCache = [:] }
 
     /// Song Stats "Remove a play": tombstone every segment of the listen.
     func remove(_ listen: Listen) {
